@@ -36,9 +36,7 @@ jobs:
     timeout-minutes: 120
 
     env:
-      WORK_DIR: ${{ runner.temp }}/zhiyu-kernel-work
       OUTPUT_DIR: ${{ github.workspace }}/out/ci-kernel
-      CCACHE_DIR: ${{ runner.temp }}/ccache
       CCACHE_MAXSIZE: 2G
       PATCHES_DIR: ${{ github.workspace }}/refs/onepluspad-2pro-macos/kernel/patches/xnu-12377.121.6
       LOCK_FILE: ${{ github.workspace }}/refs/onepluspad-2pro-macos/pins/kernel-build.lock.toml
@@ -46,6 +44,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Initialize runner temp paths
+        shell: bash
+        run: |
+          echo "WORK_DIR=${RUNNER_TEMP}/zhiyu-kernel-work" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=${RUNNER_TEMP}/ccache" >> "$GITHUB_ENV"
+
 
       - name: Resolve build version
         id: meta
