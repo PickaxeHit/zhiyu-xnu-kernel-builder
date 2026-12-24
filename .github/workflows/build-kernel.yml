@@ -1,0 +1,218 @@
+name: Build zhiyu XNU Kernel (macOS 15 Native)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Build / manifest version label (e.g. 26C62)"
+        required: false
+        type: string
+        default: "26C62"
+      clean_cache:
+        description: "Bypass cached ccache and upstream git checkouts"
+        required: false
+        type: boolean
+        default: false
+      kdk_url:
+        description: "Optional override URL for Kernel Debug Kit .dmg (defaults to secrets.KDK_URL)"
+        required: false
+        type: string
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-kernel:
+    name: Build kernel.macho (macos-15, native)
+    runs-on: macos-15
+    timeout-minutes: 120
+
+    env:
+      WORK_DIR: ${{ runner.temp }}/zhiyu-kernel-work
+      OUTPUT_DIR: ${{ github.workspace }}/out/ci-kernel
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_MAXSIZE: 2G
+      PATCHES_DIR: ${{ github.workspace }}/refs/onepluspad-2pro-macos/kernel/patches/xnu-12377.121.6
+      LOCK_FILE: ${{ github.workspace }}/refs/onepluspad-2pro-macos/pins/kernel-build.lock.toml
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve build version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.version }}" ]]; then
+            VER="${{ inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER="26C62"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved build version: ${VER}"
+
+      - name: Check preinstalled Xcode and iPhoneOS.sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::group::Xcode & SDK inventory"
+          xcodebuild -version
+          ls -la /Applications/Xcode*.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/ || true
+          SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)"
+          SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
+          echo "Active iPhoneOS SDK: ${SDK_VER:-missing} (${SDK_PATH:-none})"
+          echo "::endgroup::"
+          if [[ -z "${SDK_PATH}" || -z "${SDK_VER}" || ! -f "${SDK_PATH}/SDKSettings.json" ]]; then
+            echo "::error::Preinstalled iPhoneOS.sdk is missing on this macos-15 runner."
+            exit 1
+          fi
+          SDK_MAJOR="${SDK_VER%%.*}"
+          if [[ "${SDK_MAJOR}" -lt 17 ]]; then
+            echo "::error::iPhoneOS SDK ${SDK_VER} is too old; xnu-12377.121.6 requires iPhoneOS 17 or later."
+            exit 1
+          fi
+
+      - name: Install minimal Homebrew host tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKGS=()
+          for tool in unifdef ccache cmake ninja; do
+            if ! command -v "${tool}" >/dev/null 2>&1; then
+              PKGS+=("${tool}")
+            fi
+          done
+          if [[ "${#PKGS[@]}" -gt 0 ]]; then
+            brew install --quiet "${PKGS[@]}"
+          fi
+          echo "ccache: $(command -v ccache)"
+          echo "unifdef: $(command -v unifdef)"
+
+      - name: Restore ccache and open-source build cache
+        if: ${{ !inputs.clean_cache }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/ccache
+            ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/.git
+            ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/k27/xnu/.git
+          key: zhiyu-kernel-macos15-${{ runner.arch }}-xnu-12377.121.6-${{ hashFiles('tools/build-kernel-ci.py') }}
+          restore-keys: |
+            zhiyu-kernel-macos15-${{ runner.arch }}-xnu-12377.121.6-
+
+      - name: Fetch open-source patch series if refs/ is absent
+        env:
+          PATCHES_REPO_URL: ${{ secrets.PATCHES_REPO_URL }}
+          PATCHES_REF: ${{ secrets.PATCHES_REF }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f "${PATCHES_DIR}/series" ]]; then
+            echo "Found local patch series at ${PATCHES_DIR}/series"
+            exit 0
+          fi
+          if [[ -n "${PATCHES_REPO_URL}" ]]; then
+            TMP_REF="${RUNNER_TEMP}/erhai-ref"
+            rm -rf "${TMP_REF}"
+            git init -q "${TMP_REF}"
+            git -C "${TMP_REF}" remote add origin "${PATCHES_REPO_URL}"
+            REF_TARGET="${PATCHES_REF:-HEAD}"
+            git -C "${TMP_REF}" fetch -q --depth 1 origin "${REF_TARGET}"
+            git -C "${TMP_REF}" checkout -q FETCH_HEAD
+            echo "PATCHES_DIR=${TMP_REF}/kernel/patches/xnu-12377.121.6" >> "$GITHUB_ENV"
+            echo "LOCK_FILE=${TMP_REF}/pins/kernel-build.lock.toml" >> "$GITHUB_ENV"
+          else
+            echo "::error::Missing ${PATCHES_DIR}/series (refs/ is gitignored). Set secrets.PATCHES_REPO_URL (and optional PATCHES_REF) or vendor the open-source patch series."
+            exit 1
+          fi
+
+      - name: Validate KDK source availability
+        env:
+          INPUT_KDK_URL: ${{ inputs.kdk_url }}
+          SECRET_KDK_URL: ${{ secrets.KDK_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EFFECTIVE_URL="${INPUT_KDK_URL:-${SECRET_KDK_URL}}"
+          if [[ -z "${EFFECTIVE_URL}" ]]; then
+            echo "::error::No KDK URL provided. Configure repository secret KDK_URL (and optional KDK_SHA256 / KDK_AUTH_HEADER) or pass kdk_url in workflow_dispatch."
+            exit 1
+          fi
+          echo "KDK source configured (value masked; DMG is extracted to runner temp and deleted immediately after header extraction)."
+
+      - name: Build and verify kernel.macho (native macOS)
+        env:
+          KDK_URL: ${{ inputs.kdk_url || secrets.KDK_URL }}
+          KDK_SHA256: ${{ secrets.KDK_SHA256 }}
+          KDK_AUTH_HEADER: ${{ secrets.KDK_AUTH_HEADER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${OUTPUT_DIR}" "${CCACHE_DIR}"
+          python3 tools/build-kernel-ci.py \
+            --version "${{ steps.meta.outputs.version }}" \
+            --work-dir "${WORK_DIR}" \
+            --output-dir "${OUTPUT_DIR}" \
+            --patches-dir "${PATCHES_DIR}" \
+            --lock-file "${LOCK_FILE}" \
+            --sdam-offset 0x60 \
+            2>&1 | tee "${OUTPUT_DIR}/build.log"
+
+      - name: Clean temporary KDK headers and build scratch
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${WORK_DIR}/out/x12377/kdk" "${RUNNER_TEMP}/kdk" "${RUNNER_TEMP}/zhiyu-kdk"* || true
+
+      - name: Prepare allowlisted release directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="${RUNNER_TEMP}/release-assets"
+          rm -rf "${STAGE}"
+          mkdir -p "${STAGE}"
+          for f in kernel.macho kernel.macho.sha256 kernel-manifest.json build.log; do
+            if [[ ! -f "${OUTPUT_DIR}/${f}" ]]; then
+              echo "::error::Expected output missing: ${OUTPUT_DIR}/${f}"
+              exit 1
+            fi
+            cp "${OUTPUT_DIR}/${f}" "${STAGE}/${f}"
+          done
+          echo "Allowlisted assets:"
+          ls -lh "${STAGE}"
+          (cd "${STAGE}" && shasum -a 256 -c kernel.macho.sha256)
+
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyu-kernel-${{ steps.meta.outputs.version }}
+          path: |
+            ${{ runner.temp }}/release-assets/kernel.macho
+            ${{ runner.temp }}/release-assets/kernel.macho.sha256
+            ${{ runner.temp }}/release-assets/kernel-manifest.json
+            ${{ runner.temp }}/release-assets/build.log
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release on v* tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            ${{ runner.temp }}/release-assets/kernel.macho
+            ${{ runner.temp }}/release-assets/kernel.macho.sha256
+            ${{ runner.temp }}/release-assets/kernel-manifest.json
+            ${{ runner.temp }}/release-assets/build.log

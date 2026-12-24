@@ -1,0 +1,17 @@
+out/
+refs/
+.sources/
+*.bin
+*.img
+*.dtb
+*.adt
+*.macho
+*.dmg
+*.o
+*.elf
+*.d
+*.zst
+*.tar*
+__pycache__/
+*.pyc
+private/
