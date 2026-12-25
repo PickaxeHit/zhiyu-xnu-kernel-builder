@@ -11,10 +11,10 @@
 # needs an HEVC 4:4:4 encoder and the video encoder does Main and Main 10 only; with preventHighPerformanceConnections set,
 # screensharingd leaves High Performance out of what it offers viewers, which then connect in Standard mode.
 set -u
-list=${1:-/opt/erhai/share/relocated}
+list=${1:-/opt/zhiyu/share/relocated}
 root=${2:-}
-jobs=/opt/erhai/share/disabled-jobs
-applied=/private/var/db/erhai-disabled-jobs
+jobs=/opt/zhiyu/share/disabled-jobs
+applied=/private/var/db/zhiyu-disabled-jobs
 tab=$(printf '\t')
 while IFS="$tab" read -r old new; do
     [ -n "$old" ] && [ -n "$new" ] || continue
@@ -28,7 +28,7 @@ for entry in "$root"/usr/local/bin/* "$root"/Applications/*; do
     [ -L "$entry" ] || continue
     target=$(/usr/bin/readlink "$entry")
     case $target in
-    /opt/erhai/*) [ -e "$root$target" ] || { /bin/rm -f "$entry"; printf 'project-links: removed %s\n' "$entry"; } ;;
+    /opt/zhiyu/*|/opt/erhai/*) [ -e "$root$target" ] || { /bin/rm -f "$entry"; printf 'project-links: removed %s\n' "$entry"; } ;;
     esac
 done
 [ -z "$root" ] || exit 0
@@ -39,7 +39,7 @@ done
 # entries added, changed ones replaced, those the template no longer has removed. Everywhere else only what the Data volume has
 # no entry for is copied in, and every firmlink gets its target; what is there stays.
 build=$(/usr/bin/sw_vers -buildVersion)
-stamp=/private/var/db/erhai-data-template
+stamp=/private/var/db/zhiyu-data-template
 data=/System/Volumes/Data
 template=/System/Library/Templates/Data
 nl='

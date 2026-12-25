@@ -20,7 +20,7 @@
 //   (bit 5), and HCS.UPMCRS (bits 10:8) = 1 PWR_LOCAL (what ufshcd_uic_pwr_ctrl requires of both); entered with the doorbells clear.
 //   MPHY TX_FSM_STATE (attribute 0x41, TX lane 0) = 1: the lane is in HIBERN8 (ufs-qcom's check of a hibernated link).
 // NativeUfs holds no clock, GDSC, regulator, RPMh or interconnect vote: UEFI's UFS driver left the controller, the PHY and their
-// clocks on, and nothing here writes GCC, TCSR, the PHY or the PMIC (Erhai.h). In Hibern8 they stay as UEFI left them.
+// clocks on, and nothing here writes GCC, TCSR, the PHY or the PMIC (Zhiyu.h). In Hibern8 they stay as UEFI left them.
 
 enum class UfsPower : uint32_t { On = 0, Suspended = 1, Failed = 2 };
 // Why the last suspend was aborted: native-ufs-suspend-cancel=1 asks the kernel (k27 0064,

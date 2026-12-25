@@ -4,7 +4,7 @@
 // SM8750 hardware specification: linux-sm8750 658c139dd9f3f51acd019545febb65f7a7956be2,
 // drivers/soundwire/qcom.c and the WCD9390 SDW port configuration.
 #include "SoundWire.h"
-#include "ErhaiMicBoard.h"
+#include "ZhiyuMicBoard.h"
 
 namespace erhai {
 namespace {

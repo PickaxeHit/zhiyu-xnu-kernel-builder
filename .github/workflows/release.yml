@@ -80,8 +80,8 @@ jobs:
       - name: Verify zero prebuilt references & Python syntax
         run: |
           set -euo pipefail
-          if grep -rn "erhai-prebuilt" tools/ boards/ drivers/ shim/ image/ boot/; then
-            echo "::error::Found forbidden erhai-prebuilt reference!"
+          if grep -rnE "erhai-prebuilt|erhai-macos-build" tools/ boards/ drivers/ shim/ image/ boot/ .github/workflows/build-kernel.yml; then
+            echo "::error::Found forbidden prebuilt/Docker reference!"
             exit 1
           fi
           python3 -m compileall -q tools image boot/adt
@@ -91,6 +91,7 @@ jobs:
           python3 tools/build-zhiyu.py --help >/dev/null
           python3 tools/build-rootfs.py --help >/dev/null
           python3 tools/build-userland.py --help >/dev/null
+          python3 tools/build-apple-toolchain.py --help >/dev/null
           python3 tools/build-host-tools.py --help >/dev/null
 
       - name: Build bare-metal zhiyu-xnu-shim & run unit tests
@@ -184,18 +185,39 @@ jobs:
     secrets: inherit
 
   build-userland:
-    name: Build userland from source (optional, requires MACOS_SDK_URL)
+    name: Build minimal userland natively (optional, NO Docker, requires MACOS_SDK_URL)
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_userland }}
     runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/yzddmr6/erhai-macos-build:72bd104aabefd5bd
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       MACOS_SDK_URL: ${{ secrets.MACOS_SDK_URL }}
+      APPLE_TOOLCHAIN: ${{ github.workspace }}/out/apple-toolchain
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install native toolchain dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            clang-21 lld-21 llvm-21 llvm-21-dev cmake ninja-build autoconf automake libtool \
+            pkg-config libbsd-dev libssl-dev uuid-dev zlib1g-dev libblocksruntime-dev \
+            python3 curl zstd git
+
+      - name: Cache native Apple cross-toolchain (libtapi + libdispatch + cctools-port + rcodesign)
+        id: tc_cache
+        uses: actions/cache@v4
+        with:
+          path: out/apple-toolchain
+          key: zhiyu-apple-toolchain-v1-${{ hashFiles('tools/build-apple-toolchain.py') }}
+
+      - name: Build native Apple cross-toolchain on cache miss
+        if: steps.tc_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          python3 tools/build-apple-toolchain.py --prefix "${APPLE_TOOLCHAIN}"
 
       - name: Fetch private macOS SDK
         run: |
@@ -209,10 +231,10 @@ jobs:
           tar --use-compress-program=zstd -xf /tmp/macos-sdk.tar.zst -C .sources/macos-sdk --strip-components=1
           rm -f /tmp/macos-sdk.tar.zst
 
-      - name: Cross-compile all userland binaries & bundles
+      - name: Cross-compile minimal userland (VideoService, zhiyu-thermald, Wi-Fi services)
         run: |
           set -euo pipefail
-          python3 tools/build-userland.py --native --sdk .sources/macos-sdk
+          python3 tools/build-userland.py --sdk .sources/macos-sdk --toolchain "${APPLE_TOOLCHAIN}"
 
       - name: Clean temporary macOS SDK
         if: always()

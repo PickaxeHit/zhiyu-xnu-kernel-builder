@@ -4,7 +4,7 @@
 #define SM8750_THERMAL_PMIC_ADC_H
 #include <stdint.h>
 #include <Sm8750Spmi.h>   // the SPMI lock and the transactions every kext shares
-#include "ErhaiThermalBoard.h"
+#include "ZhiyuThermalBoard.h"
 #include "Thermistor.h"
 
 namespace sm8750thermal::adc {

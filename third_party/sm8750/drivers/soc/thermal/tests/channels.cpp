@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Host check of the board's PMIC ADC channel descriptions and their conversion (PmicAdc.h) against the Linux driver:
-//   python3 drivers/soc/thermal/board-header.py boards/erhai/board.toml OUT/ErhaiThermalConnectors.h
+//   python3 drivers/soc/thermal/board-header.py boards/erhai/board.toml OUT/ZhiyuThermalConnectors.h
 //   c++ -std=c++17 -Wall -Wextra -Werror -I drivers/soc/thermal -I OUT -I NATIVE/package/include drivers/soc/thermal/tests/channels.cpp -o OUT/channels
 //   OUT/channels
 // NATIVE is the pinned native source (pins/kernel.lock.toml, origin "native"), for Sm8750Spmi.h.
@@ -10,7 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include "PmicAdc.h"
-#include "ErhaiThermalConnectors.h"
+#include "ZhiyuThermalConnectors.h"
 
 using namespace sm8750thermal;
 using namespace sm8750thermal::adc;

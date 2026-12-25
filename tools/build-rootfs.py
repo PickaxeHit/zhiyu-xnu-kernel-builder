@@ -53,21 +53,21 @@ PROJECT_MOUNTS = (
     "System/Library/LaunchAgents",
     "System/Library/LaunchDaemons",
     "System/Library/Video/Plug-Ins",
-    "opt/erhai",
+    "opt/zhiyu",
 )
 
-# Shared Data directories stay writable; Project files targeting them are relocated into opt/erhai
-# and linked from Data by erhai-project-links at boot.
+# Shared Data directories stay writable; Project files targeting them are relocated into opt/zhiyu
+# and linked from Data by zhiyu-project-links at boot.
 RELOCATED = (
-    ("usr/local/bin/", "opt/erhai/bin/", True),
-    ("usr/local/libexec/", "opt/erhai/libexec/", False),
-    ("Library/PrivilegedHelperTools/", "opt/erhai/libexec/", False),
-    ("Applications/", "opt/erhai/Applications/", True),
+    ("usr/local/bin/", "opt/zhiyu/bin/", True),
+    ("usr/local/libexec/", "opt/zhiyu/libexec/", False),
+    ("Library/PrivilegedHelperTools/", "opt/zhiyu/libexec/", False),
+    ("Applications/", "opt/zhiyu/Applications/", True),
     ("Library/LaunchDaemons/", "System/Library/LaunchDaemons/", False),
     ("Library/LaunchAgents/", "System/Library/LaunchAgents/", False),
-    ("Library/Displays/", "opt/erhai/share/Displays/", True),
+    ("Library/Displays/", "opt/zhiyu/share/Displays/", True),
 )
-RELOCATED_LIST = "opt/erhai/share/relocated"
+RELOCATED_LIST = "opt/zhiyu/share/relocated"
 
 # Exclude OnePlus-only apps/tools and ErhaiStatus.app for a clean macOS desktop.
 SKIP_UTILITY_PREFIXES = (
@@ -90,11 +90,7 @@ SKIP_WIFI_PREFIXES = (
 )
 
 UTILITY_EXECS = {
-    "usr/local/bin/gop-shot",
-    "usr/local/bin/erhai-bench",
-    "usr/local/libexec/sm8750-usb-shell",
-    "usr/local/libexec/erhai-osk",
-    "usr/local/libexec/erhai-thermald",
+    "usr/local/libexec/zhiyu-thermald",
     "System/Library/Video/Plug-Ins/Sm8750VideoService.bundle/Contents/MacOS/Sm8750VideoService",
 }
 
@@ -234,7 +230,7 @@ def build_recipe(
         target = Path("System/Library/Extensions/TurnipMetal.bundle") / src.relative_to(bundle)
         add(src, target.as_posix(), mode=src.stat().st_mode & 0o777)
 
-    # 5. Source-built SM8750/zhiyu userland (Wi-Fi services, VideoService, thermald, usb-shell, osk, gop-shot)
+    # 5. Source-built SM8750/zhiyu minimal userland (Wi-Fi services, VideoService, zhiyu-thermald)
     if not USERLAND_INSTALL.is_dir():
         raise FileNotFoundError(
             f"Missing source-built userland at {USERLAND_INSTALL}; run tools/build-userland.py first"
@@ -249,15 +245,15 @@ def build_recipe(
         add(src, rel, mode=mode)
 
     # 7. Core boot/persist/relocation scripts & LaunchDaemons (in-repo image/)
-    add(IMAGE_DIR / "project-links.sh", "opt/erhai/libexec/erhai-project-links", mode=0o755)
-    add(IMAGE_DIR / "disabled-jobs", "opt/erhai/share/disabled-jobs")
+    add(IMAGE_DIR / "project-links.sh", "opt/zhiyu/libexec/zhiyu-project-links", mode=0o755)
+    add(IMAGE_DIR / "disabled-jobs", "opt/zhiyu/share/disabled-jobs")
     add(IMAGE_DIR / "org.zhiyu.project-links.plist", "System/Library/LaunchDaemons/org.zhiyu.project-links.plist")
-    add(IMAGE_DIR / "zhiyu-persist.sh", "opt/erhai/libexec/erhai-persist", mode=0o755)
+    add(IMAGE_DIR / "zhiyu-persist.sh", "opt/zhiyu/libexec/zhiyu-persist", mode=0o755)
     add(IMAGE_DIR / "org.zhiyu.persist.plist", "System/Library/LaunchDaemons/org.zhiyu.persist.plist")
-    add(IMAGE_DIR / "bringup/zhiyu-state.sh", "opt/erhai/libexec/erhai-state.sh", mode=0o755)
+    add(IMAGE_DIR / "bringup/zhiyu-state.sh", "opt/zhiyu/libexec/zhiyu-state.sh", mode=0o755)
     add(IMAGE_DIR / "desktop-rc.sh", "private/etc/rc.server", volume="Data", mode=0o755)
 
-    # 9. Relocate shared paths into opt/erhai and emit symlinks into Data
+    # 9. Relocate shared paths into opt/zhiyu and emit symlinks into Data
     reloc_list = relocate_project_files(files, staging)
     add(reloc_list, RELOCATED_LIST, volume="Project", mode=0o644)
 

@@ -4,8 +4,8 @@
 
 Copies in-repo third_party/sm8750/ sources into out/metal-build/stage-repo/,
 applies targeted driver and compiler optimizations, runs the host hazards unit test, prepares the
-pinned Mesa tree, and executes metal_backend.py -> metal_compiler.py -> metal_driver.py inside
-ghcr.io/yzddmr6/erhai-macos-build:72bd104aabefd5bd.
+pinned Mesa tree, and executes metal_backend.py -> metal_compiler.py -> metal_driver.py natively
+using APPLE_TOOLCHAIN (built by tools/build-apple-toolchain.py; zero Docker required).
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ WORK = ROOT / "out/metal-build"
 BUILD = WORK / "build"
 STAGE = WORK / "stage-repo"
 CCACHE = WORK / "ccache"
-IMAGE = "ghcr.io/yzddmr6/erhai-macos-build:72bd104aabefd5bd"
-TOOLCHAIN_ID = "zhiyu-llvm21-sdk26.5"
+APPLE_TOOLCHAIN = Path(os.environ.get("APPLE_TOOLCHAIN", ROOT / "out/apple-toolchain"))
+TOOLCHAIN_ID = "zhiyu-native-apple-toolchain-sdk26.5"
 
 COPY_MAP = (
     (ROOT / "pins/mesa.lock.toml", "pins/mesa.lock.toml"),
@@ -310,37 +310,33 @@ def prepare_mesa() -> None:
     print(f"Prepared Mesa tree at {tree}")
 
 
-def docker_run(cmd: list[str], jobs: int) -> None:
+def native_run(cmd: list[str], jobs: int) -> None:
     (BUILD / "graphics-tmp").mkdir(parents=True, exist_ok=True)
     (BUILD / "graphics").mkdir(parents=True, exist_ok=True)
     CCACHE.mkdir(parents=True, exist_ok=True)
-    full = [
-        "docker", "run", "--rm",
-        "--network", "none",
-        "--platform", "linux/amd64",
-        "--cpus", str(jobs),
-        "--memory", "20g",
-        "--memory-swap", "28g",
-        "--user", f"{os.getuid()}:{os.getgid()}",
-        "-v", f"{BUILD}:/build",
-        "-v", f"{STAGE}:/project:ro",
-        "-v", f"{SDK}:/macos-sdk:ro",
-        "-v", f"{CCACHE}:/ccache",
-        "-w", "/build",
-        "-e", "HOME=/build",
-        "-e", "TMPDIR=/build/graphics-tmp",
-        "-e", "CCACHE_DIR=/ccache",
-        "-e", "MACOS_SDK=/macos-sdk",
-        "-e", f"TOOLCHAIN={TOOLCHAIN_ID}",
-        "-e", "PYTHONDONTWRITEBYTECODE=1",
-        "-e", "PYTHONHASHSEED=1",
-        "-e", "ZERO_AR_DATE=1",
-        "-e", f"JOBS={jobs}",
-        IMAGE,
-        *cmd,
-    ]
+    tc_bin = APPLE_TOOLCHAIN / "bin"
+    tc_lib = APPLE_TOOLCHAIN / "lib"
+    if not (tc_bin / "aarch64-apple-darwin-ld").is_file() and not shutil.which("aarch64-apple-darwin-ld"):
+        raise FileNotFoundError(
+            f"Missing native Apple cross-linker at {tc_bin / 'aarch64-apple-darwin-ld'}; "
+            "run `python3 tools/build-apple-toolchain.py` once (zero Docker)."
+        )
+    env = dict(os.environ)
+    env["HOME"] = str(BUILD)
+    env["TMPDIR"] = str(BUILD / "graphics-tmp")
+    env["CCACHE_DIR"] = str(CCACHE)
+    env["MACOS_SDK"] = str(SDK.resolve())
+    env["TOOLCHAIN"] = TOOLCHAIN_ID
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONHASHSEED"] = "1"
+    env["ZERO_AR_DATE"] = "1"
+    env["JOBS"] = str(jobs)
+    env["PATH"] = f"{tc_bin}:{env.get('PATH', '')}"
+    if tc_lib.is_dir():
+        prev = env.get("LD_LIBRARY_PATH", "")
+        env["LD_LIBRARY_PATH"] = f"{tc_lib}:{prev}" if prev else str(tc_lib)
     print("RUN:", " ".join(cmd), flush=True)
-    subprocess.run(full, check=True)
+    subprocess.run(cmd, cwd=BUILD, env=env, check=True)
 
 
 def main() -> None:
@@ -364,17 +360,17 @@ def main() -> None:
 
     if args.step in ("all", "backend"):
         prepare_mesa()
-        docker_run(["python3", "/project/tools/build-support/metal_backend.py"], args.jobs)
+        native_run(["python3", str(STAGE / "tools/build-support/metal_backend.py")], args.jobs)
     if args.step in ("all", "compiler"):
-        docker_run(["python3", "/project/tools/build-support/metal_compiler.py"], args.jobs)
+        native_run(["python3", str(STAGE / "tools/build-support/metal_compiler.py")], args.jobs)
     if args.step in ("all", "driver"):
-        docker_run(
+        native_run(
             [
-                "python3", "/project/tools/build-support/metal_driver.py",
-                "--vulkan", "/build/metal-backend/mesa/include",
-                "--output", "/build/graphics",
-                "--backend", "/build/metal-backend/driver/libadreno.a",
-                "--compiler", "/build/metal-compiler/libMetalCompiler.dylib",
+                "python3", str(STAGE / "tools/build-support/metal_driver.py"),
+                "--vulkan", str(BUILD / "metal-backend/mesa/include"),
+                "--output", str(BUILD / "graphics"),
+                "--backend", str(BUILD / "metal-backend/driver/libadreno.a"),
+                "--compiler", str(BUILD / "metal-compiler/libMetalCompiler.dylib"),
             ],
             args.jobs,
         )

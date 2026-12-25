@@ -55,7 +55,7 @@
 #include "GopExternal.h"                       // the display on the USB-C port
 #include "GopDensity.h"
 #include "GopPanelPower.h"
-#include "ErhaiBacklightClient.h"
+#include "ZhiyuBacklightClient.h"
 #include "GopFrameInfo.h"                      // FrameInfo key enumeration (tests/gop_host.cpp)
 #include "GopRefresh.h"                        // the fixed refresh contract (tests/gop_host.cpp)
 #include "SwapChainTimeline.h"                 // swap_wait retirement & VBlank timeline
@@ -575,7 +575,7 @@ private:
     // The display power for other drivers (docs/policy.md 5.6): every power change call publishes "sm8750-display-power" (boolean),
     // and a change of it is messaged to the interested clients (kIOMessageServicePropertyChange, the property's name), always.
     // The backlight callout (boot-arg erhai-backlight=2 only; without it nothing more runs): each call is then also handed to
-    // the board's backlight service (ErhaiBacklightClient.h), found by name.
+    // the board's backlight service (ZhiyuBacklightClient.h), found by name.
     bool fBacklightCallout;
     IOService *fBacklight;            // retained once found
     bool fPowerPublished, fPowerPublishedOn;   // what "sm8750-display-power" was last messaged as

@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: BSD-2-Clause-Patent -->
 <plist version="1.0"><dict>
     <key>Label</key><string>org.zhiyu.persist</string>
-    <key>ProgramArguments</key><array><string>/bin/sh</string><string>/opt/erhai/libexec/erhai-persist</string></array>
+    <key>ProgramArguments</key><array><string>/bin/sh</string><string>/opt/zhiyu/libexec/zhiyu-persist</string></array>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ExitTimeOut</key><integer>20</integer>

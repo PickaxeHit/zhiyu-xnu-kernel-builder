@@ -6,7 +6,7 @@
 #define NATIVE_UFS_SLEEP_CLOCKS_H
 
 #include <stdint.h>
-#include "Erhai.h"
+#include "Zhiyu.h"
 
 namespace ufs_sleep_clocks {
 

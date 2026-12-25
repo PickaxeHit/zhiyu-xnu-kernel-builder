@@ -36,8 +36,8 @@ void *operator new(size_t, void *) noexcept;
 #include <sys/errno.h>
 #include "BtFirmware.h"
 #include "BtRpmh.h"
-#include "ErhaiBtHciShim.h"
-#include "ErhaiBtUartIrq.h"
+#include "ZhiyuBtHciShim.h"
+#include "ZhiyuBtUartIrq.h"
 #include "GeniUart.h"
 #include "HciH4.h"
 #include "QcaCodec.h"

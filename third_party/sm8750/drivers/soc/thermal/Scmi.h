@@ -4,7 +4,7 @@
 #define SM8750_THERMAL_SCMI_H
 #include <stddef.h>
 #include <stdint.h>
-#include "ErhaiThermalBoard.h"
+#include "ZhiyuThermalBoard.h"
 
 namespace sm8750thermal {
 namespace scmi {

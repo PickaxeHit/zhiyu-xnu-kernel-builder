@@ -14,7 +14,7 @@ stage.mkdir(exist_ok=True)
 channels = tomllib.loads((repo/'boards/erhai/board.toml').read_text())['audio']['capture']['channels']
 if channels != 2:
     raise SystemExit('The Erhai capture transport exposes interleaved stereo')
-(stage/'ErhaiAudioFrontend.h').write_text('// SPDX-License-Identifier: BSD-2-Clause-Patent\n'
+(stage/'ZhiyuAudioFrontend.h').write_text('// SPDX-License-Identifier: BSD-2-Clause-Patent\n'
     '#pragma once\nnamespace erhai_frontend { constexpr unsigned inputChannels = '
     + str(channels) + '; }\n')
 drivers = runpy.run_path(str(repo / 'tools/build-support/drivers.py'))

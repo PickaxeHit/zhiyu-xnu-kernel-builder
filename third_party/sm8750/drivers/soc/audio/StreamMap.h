@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
-#include "ErhaiAudioBoard.h"
+#include "ZhiyuAudioBoard.h"
 #include "../wifi/Sm8750Wifi/WifiSmmuWindow.h"
 namespace erhai {
 using namespace sm8750wifi::iova;

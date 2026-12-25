@@ -70,7 +70,7 @@ kern_return_t sm8750_rpmh_proxy_arc(uint32_t addr, uint32_t level);
 #include "Sm8750Scm.h"
 #include "Sm8750Adsp.h"
 #include "AdspHealth.h"
-#include "ErhaiAudioBoard.h"
+#include "ZhiyuAudioBoard.h"
 }
 
 namespace {

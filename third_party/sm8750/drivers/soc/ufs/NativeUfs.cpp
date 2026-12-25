@@ -36,7 +36,7 @@
 #include <stdarg.h>
 #include <LogLine.h>
 #include <Sm8750PowerContract.h>   // UniXNU-piano: native-ufs-suspend=1 (RootPower.h)
-#include "Erhai.h"
+#include "Zhiyu.h"
 #include "../../../boot/guard/boot_guard.h"
 #include "UfsSleepClocks.h"
 #include "RootDiagnostics.h"

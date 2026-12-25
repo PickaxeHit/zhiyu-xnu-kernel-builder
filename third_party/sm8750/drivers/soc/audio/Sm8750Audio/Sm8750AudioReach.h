@@ -4,7 +4,7 @@
 #ifndef SM8750_AUDIOREACH_H
 #define SM8750_AUDIOREACH_H
 #include <stdint.h>
-#include "ErhaiAudioBoard.h"
+#include "ZhiyuAudioBoard.h"
 #ifdef __cplusplus
 extern "C" {
 #endif

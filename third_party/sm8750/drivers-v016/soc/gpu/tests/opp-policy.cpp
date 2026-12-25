@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Uses the pinned upstream A830PowerFakes.h register/scheduler model.
 #include "GpuDesk.h"
-#include "ErhaiGpuInputs.h"
+#include "ZhiyuGpuInputs.h"
 #include "A830Suspend.h"
 #include "Adreno830OppMax.h"
 #include "../../thermal/ThermalEnvelope.h"

@@ -1,18 +1,18 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 # A boot without a network or an RTC offset starts the clock no earlier than the build time or the last time this system
-# knew (erhai-persist's clock file), whichever is later.
+# knew (zhiyu-persist's clock file), whichever is later.
 floor=0
-if [ -f /private/var/db/erhai-build-utc ] && read -r utc < /private/var/db/erhai-build-utc; then
+if [ -f /private/var/db/zhiyu-build-utc ] && read -r utc < /private/var/db/zhiyu-build-utc; then
     floor=$(/bin/date -j -u -f %m%d%H%M%Y.%S "$utc" +%s 2>/dev/null || echo 0)
 fi
-if [ -f /private/var/db/erhai-clock ]; then
-    last=$(/usr/bin/stat -f %m /private/var/db/erhai-clock 2>/dev/null || echo 0)
+if [ -f /private/var/db/zhiyu-clock ]; then
+    last=$(/usr/bin/stat -f %m /private/var/db/zhiyu-clock 2>/dev/null || echo 0)
     [ "$last" -gt "$floor" ] && floor=$last
 fi
 if [ "$floor" -gt "$(/bin/date -u +%s)" ]; then
     /bin/date -u "$(/bin/date -j -u -r "$floor" +%m%d%H%M%Y.%S)" >/dev/null &&
-        printf 'ERHAI-STATE clock raised to the floor %s\n' "$(/bin/date -u -r "$floor" +%Y-%m-%dT%H:%M:%SZ)"
+        printf 'ZHIYU-STATE clock raised to the floor %s\n' "$(/bin/date -u -r "$floor" +%Y-%m-%dT%H:%M:%SZ)"
 fi
 exec /usr/bin/perl - "$@" <<'PERL'
 use strict;
@@ -27,7 +27,7 @@ my $forever = grep { $_ eq '--forever' } @ARGV;
 if (!$forever && open(my $ba, '-|', '/usr/sbin/sysctl', '-n', 'kern.bootargs')) {
     my $line = <$ba>;
     close $ba;
-    $forever = 1 if defined $line && $line =~ /\berhai-watch-forever=1\b/;
+    $forever = 1 if defined $line && $line =~ /\bzhiyu-watch-forever=1\b/;
 }
 sub read_boot_time {
     if (open(my $bt, '-|', '/usr/sbin/sysctl', '-n', 'kern.boottime')) {
@@ -120,7 +120,7 @@ sub crash_summary {
     my $reason = $term->{indicator} // $term->{reason};
     $reason //= join(' ', @{$term->{reasons}}) if ref($term->{reasons}) eq 'ARRAY';
     $reason //= join(' ', @{$term->{details}}) if ref($term->{details}) eq 'ARRAY';
-    my $out = sprintf "ERHAI-CRASH process=%s exception=%s signal=%s codes=%s termination=%s/%s reason=%s thread=%s\n",
+    my $out = sprintf "ZHIYU-CRASH process=%s exception=%s signal=%s codes=%s termination=%s/%s reason=%s thread=%s\n",
         field($name, 70), field($ex->{type}, 40), field($ex->{signal}, 30), field($ex->{codes}, 80),
         field($term->{namespace}, 48), field($term->{code}, 30), field($reason, 160), field($index, 8);
     my $thread = defined $index ? $threads->[$index] : undef;
@@ -205,7 +205,7 @@ sub new_reports {
 
 sub window_exit_log {
     my ($previous, $current, $seconds) = @_;
-    my $heading = "ERHAI-WS-EXIT pid=$previous next=$current\n";
+    my $heading = "ZHIYU-WS-EXIT pid=$previous next=$current\n";
     # Leave room for a status line and for LF -> CRLF on the console.
     my $capacity = 2048 - length($heading) - 72;
     my @tail;
@@ -235,7 +235,7 @@ sub window_exit_log {
     my $status = $?;
     alarm 0;
     print $heading, map { "$_\n" } @tail;
-    print "ERHAI-WS-LOG lines=", scalar(@tail), " wait_status=$status\n";
+    print "ZHIYU-WS-LOG lines=", scalar(@tail), " wait_status=$status\n";
 }
 
 if ($watch && open(my $limits, '-|', '/usr/sbin/sysctl', 'kern.maxvnodes', 'kern.maxproc',
@@ -243,7 +243,7 @@ if ($watch && open(my $limits, '-|', '/usr/sbin/sysctl', 'kern.maxvnodes', 'kern
     my @values = <$limits>;
     close $limits;
     chomp @values;
-    print "ERHAI-LIMITS ", join(' ', @values), "\n";
+    print "ZHIYU-LIMITS ", join(' ', @values), "\n";
 }
 my $next = clock_gettime(CLOCK_MONOTONIC);
 my $last_sample = $next;
@@ -264,7 +264,7 @@ while (1) {
     }
     my $uid = (stat('/dev/console'))[4];
     my $user = !defined($uid) ? 'unknown' : ($uid == 0 ? 'root' : (getpwuid($uid) // $uid));
-    printf "ERHAI-STATE uptime_s=%d %s console_user=%s\n", clock_gettime(CLOCK_MONOTONIC),
+    printf "ZHIYU-STATE uptime_s=%d %s console_user=%s\n", clock_gettime(CLOCK_MONOTONIC),
         join(' ', map { "$_=" . ($running{$_} // 0) } @services), $user;
     my $window_exited = 0;
     if ($watch && $sampled) {
@@ -286,7 +286,7 @@ while (1) {
         && !$window_exited && !$reported_now && !%incomplete) {
         ++$healthy_passes;
         if (!$forever && $healthy_passes >= 2) {
-            print "ERHAI-STATE settled\n";
+            print "ZHIYU-STATE settled\n";
             last;
         }
     } else {

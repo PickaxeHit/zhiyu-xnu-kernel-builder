@@ -2,7 +2,7 @@
 // SM8750 apps SMMU stage-1 bank programming follows Sm8750Wifi/WifiSmmuWindow.h.
 // Stream identity comes from the audio IOMMU groups in the board device tree.
 #include "Hardware.h"
-#include "ErhaiAudioBoard.h"
+#include "ZhiyuAudioBoard.h"
 #include "StreamMap.h"
 #include <Sm8750SmmuLock.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>

@@ -5,7 +5,7 @@
 // Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
 // Copyright (c) 2023, Linaro Limited.
 #include "Wcd9390.h"
-#include "ErhaiMicBoard.h"
+#include "ZhiyuMicBoard.h"
 
 namespace erhai {
 namespace {

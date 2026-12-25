@@ -7,7 +7,7 @@
 //     TLMM default pins, buffered RX bytes, and ErhaiBtHciShim state across sleep while parking
 //     QUP2 SE6 and recovering cleanly even from full CX collapse without HCI_Reset/fw reload.
 #include "BtBringup.h"
-#include "ErhaiBtHciShim.h"
+#include "ZhiyuBtHciShim.h"
 #include "QcaSim.h"
 #include "Sm8750BtTtyState.h"
 #include <cstdio>

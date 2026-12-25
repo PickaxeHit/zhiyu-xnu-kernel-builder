@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// The board's backlight service (ErhaiBacklightClient.h) for a panel without a backlight: its brightness is a DCS command, sent by
+// The board's backlight service (ZhiyuBacklightClient.h) for a panel without a backlight: its brightness is a DCS command, sent by
 // Sm8750Dpu's panel worker between two pictures. This service only passes the requests on, the latest one counts.
 #include <IOKit/IOService.h>
 #include <IOKit/IOLib.h>

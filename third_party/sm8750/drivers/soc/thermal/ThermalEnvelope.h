@@ -5,7 +5,7 @@
 #pragma once
 
 #include <stdint.h>
-#include "ErhaiThermalBoard.h"
+#include "ZhiyuThermalBoard.h"
 #include "Scmi.h"
 
 namespace sm8750thermal::envelope {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Offline H4 / BLE ATT MTU replay suite for ErhaiBtHciShim (ASan + UBSan).
-#include "ErhaiBtHciShim.h"
+#include "ZhiyuBtHciShim.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdio>

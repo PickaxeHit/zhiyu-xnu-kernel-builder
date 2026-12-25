@@ -441,15 +441,15 @@ IOReturn ZhiyuBacklight::setPowerState(unsigned long powerStateOrdinal, IOServic
 
 IOReturn ZhiyuBacklight::callPlatformFunction(const OSSymbol *name, bool wait, void *p1, void *p2, void *p3, void *p4)
 {
-    if (name && name->isEqualTo("ErhaiBacklightNits")) {
+    if (name && name->isEqualTo("ZhiyuBacklightNits")) {
         const int32_t nits = int32_t(uintptr_t(p1));
         if (nits < 0) return kIOReturnBadArgument;
         return requestCode(nitsFixedToCode(uint32_t(nits)), false);
     }
-    if (name && name->isEqualTo("ErhaiBacklightDisplay")) {
+    if (name && name->isEqualTo("ZhiyuBacklightDisplay")) {
         return requestPower(uintptr_t(p1) != 0, p4 != nullptr);
     }
-    if (name && name->isEqualTo("ErhaiBacklightStep")) {
+    if (name && name->isEqualTo("ZhiyuBacklightStep")) {
         const intptr_t delta = reinterpret_cast<intptr_t>(p1);
         IOLockLock(stateLock);
         int next = int(policy.target) + int(delta * 256);
@@ -463,10 +463,8 @@ IOReturn ZhiyuBacklight::callPlatformFunction(const OSSymbol *name, bool wait, v
 
 bool ZhiyuBacklight::start(IOService *provider)
 {
-    unsigned zhiyuEn = 0, legacyEn = 0;
-    const bool okZ = PE_parse_boot_argn("zhiyu-backlight", &zhiyuEn, sizeof(zhiyuEn)) && zhiyuEn != 0;
-    const bool okL = PE_parse_boot_argn("erhai-backlight", &legacyEn, sizeof(legacyEn)) && legacyEn == 2;
-    if (!okZ && !okL) return false;
+    unsigned zhiyuEn = 0;
+    if (!PE_parse_boot_argn("zhiyu-backlight", &zhiyuEn, sizeof(zhiyuEn)) || zhiyuEn == 0) return false;
     if (!IOService::start(provider)) return false;
 
     stateLock = IOLockAlloc();

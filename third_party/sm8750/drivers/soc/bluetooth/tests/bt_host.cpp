@@ -11,7 +11,7 @@
 //               NVM, no NVM at all, a hardware error during the download, a failing reset, a malformed version, a stop request)
 //   c++ -std=c++20 -Wall -Wextra -Werror -I.. bt_host.cpp -o /tmp/bt_host && /tmp/bt_host
 #include "GeniUart.h"
-#include "ErhaiBtHciShim.h"
+#include "ZhiyuBtHciShim.h"
 #include "HciH4.h"
 #include "QcaCodec.h"
 #include "QcaSim.h"

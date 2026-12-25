@@ -22,7 +22,7 @@
 #include <machine/machine_routines.h>
 #include "Scmi.h"
 #include "PmicAdc.h"
-#include "ErhaiThermalConnectors.h"   // generated from boards/erhai/board.toml [thermal] (board-header.py)
+#include "ZhiyuThermalConnectors.h"   // generated from boards/erhai/board.toml [thermal] (board-header.py)
 #include "Governor.h"
 #include "ThermalEnvelope.h"
 using namespace sm8750thermal;

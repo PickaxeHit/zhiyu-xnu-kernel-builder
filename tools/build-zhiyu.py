@@ -427,12 +427,16 @@ def build_zhiyu_buttons(board: dict) -> Path:
         f"#define ERHAI_INPUT_GPIO_VOL_DOWN_BIT {inp['gpio_vol_down_bit']:#x}u\n"
         f"#define ERHAI_INPUT_GPIO_VOL_UP_BIT {inp['gpio_vol_up_bit']:#x}u\n",
     )
-    tree = DRIVERS / "board/erhai/input"
-    src = (tree / "ErhaiButtons/ErhaiButtons.cpp").read_text()
-    src = src.replace("ErhaiButtonsHID", "ZhiyuButtonsHID").replace("ErhaiButtons", "ZhiyuButtons")
+    tree = DRIVERS / "board/zhiyu/input"
+    src = (tree / "ZhiyuButtons/ZhiyuButtons.cpp").read_text()
+    src = (
+        src.replace("ErhaiButtonsHID", "ZhiyuButtonsHID")
+        .replace("ErhaiButtons", "ZhiyuButtons")
+        .replace('"erhai-buttons"', '"zhiyu-buttons"')
+    )
     gen_cpp = write_text_if_changed(inc / "ZhiyuButtons.cpp", src)
 
-    spec = json.loads((tree / "ErhaiButtons.json").read_text())
+    spec = json.loads((tree / "ZhiyuButtons.json").read_text())
     spec["name"] = "ZhiyuButtons"
     spec["bundle"] = "org.zhiyu.driver.Buttons"
     spec["personalities"]["ZhiyuButtons"] = spec["personalities"].pop("ErhaiButtons")
@@ -443,7 +447,7 @@ def build_zhiyu_buttons(board: dict) -> Path:
     return kb.compile_driver(
         "ZhiyuButtons",
         [gen_cpp],
-        includes=[inc, tree / "ErhaiButtons"],
+        includes=[inc, tree / "ZhiyuButtons"],
         defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1", "ERHAI_INPUT_BOARD=1"],
         descriptor=spec,
         out_root=KEXT_OUT,
@@ -562,27 +566,32 @@ def build_zhiyu_display_and_dpu(board_path: Path, board: dict, base_kc: Path) ->
     )
     write_text_if_changed(gen / "Sm8750DpuFlipClient.h", flip_client)
 
-    touch_client = (DRIVERS / "common/include/ErhaiTouchClient.h").read_text()
+    touch_client = (DRIVERS / "common/include/ZhiyuTouchClient.h").read_text()
     touch_client = replace_exact(
         touch_client,
         'constexpr const char *kServiceClass = "ErhaiTouch";',
         'constexpr const char *kServiceClass = "ZhiyuTouchHID";',
-        "ErhaiTouchClient.h service class",
+        "ZhiyuTouchClient.h service class",
     )
-    write_text_if_changed(gen / "ErhaiTouchClient.h", touch_client)
+    write_text_if_changed(gen / "ZhiyuTouchClient.h", touch_client)
 
-    bl_client = (DRIVERS / "common/include/ErhaiBacklightClient.h").read_text()
+    bl_client = (DRIVERS / "common/include/ZhiyuBacklightClient.h").read_text()
     bl_client = replace_exact(
         bl_client,
         'constexpr const char *kServiceClass = "ErhaiBacklight";',
         'constexpr const char *kServiceClass = "ZhiyuBacklight";',
-        "ErhaiBacklightClient.h service class",
+        "ZhiyuBacklightClient.h service class",
     )
-    write_text_if_changed(gen / "ErhaiBacklightClient.h", bl_client)
+    bl_client = (
+        bl_client.replace('"ErhaiBacklightNits"', '"ZhiyuBacklightNits"')
+        .replace('"ErhaiBacklightDisplay"', '"ZhiyuBacklightDisplay"')
+        .replace('"ErhaiBacklightStep"', '"ZhiyuBacklightStep"')
+    )
+    write_text_if_changed(gen / "ZhiyuBacklightClient.h", bl_client)
 
-    # 3. GopShot.h for 3504x2190
+    # 3. GopShot.h for 3504x2190 (from in-repo drivers/display/DisplayShot.h)
     w, h = board["display"]["panel"]["active"]
-    gop_shot = (USERLAND_V016 / "gop-shot/GopShot.h").read_text()
+    gop_shot = (ROOT / "drivers/display/DisplayShot.h").read_text()
     gop_shot = replace_exact(gop_shot, "#define GOP_SHOT_WIDTH 3392u", f"#define GOP_SHOT_WIDTH {w}u", "GopShot.h width")
     gop_shot = replace_exact(gop_shot, "#define GOP_SHOT_HEIGHT 2400u", f"#define GOP_SHOT_HEIGHT {h}u", "GopShot.h height")
     write_text_if_changed(gen / "GopShot.h", gop_shot)
@@ -721,7 +730,7 @@ def build_zhiyu_display_and_dpu(board_path: Path, board: dict, base_kc: Path) ->
             display,
             DRIVERS_V016 / "soc/gpu",
             DRIVERS_V016 / "common/include",
-            USERLAND_V016 / "gop-shot",
+            ROOT / "drivers/display",
         ],
         defines=["NATIVE_GOP_IOMFB_ABI=2"],
         descriptor=disp_spec,
@@ -1213,7 +1222,7 @@ def build_sm8750_gpu() -> Path:
             DRIVERS_V016 / "common/scm",
             DRIVERS_V016 / "soc/frametrace",
             gpu,
-            DRIVERS_V016 / "board/erhai/gpu",
+            DRIVERS_V016 / "board/zhiyu/gpu",
         ],
         defines=["ADRENO830_MACOS"],
     )
@@ -1340,14 +1349,14 @@ def build_zhiyu_backlight() -> Path:
 
 
 def build_zhiyu_touch(board_path: Path) -> Path:
-    touch_dir = DRIVERS / "board/erhai/touch"
+    touch_dir = DRIVERS / "board/zhiyu/touch"
     gen = GEN_SRC / "touch"
     gen.mkdir(parents=True, exist_ok=True)
 
-    # Copy all upstream touch headers except ErhaiBoard.h and StylusHid.h into gen
+    # Copy all upstream touch headers except ZhiyuBoard.h and StylusHid.h into gen
     # so touch_dir is excluded from includes (no header-shadowing risk).
     for hdr in sorted(touch_dir.glob("*.h")):
-        if hdr.name in ("ErhaiBoard.h", "StylusHid.h"):
+        if hdr.name in ("ZhiyuBoard.h", "StylusHid.h"):
             continue
         write_text_if_changed(gen / hdr.name, hdr.read_text())
 
@@ -1356,7 +1365,7 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         check=True,
     )
     write_text_if_changed(
-        gen / "ErhaiBoard.h",
+        gen / "ZhiyuBoard.h",
         "// SPDX-License-Identifier: BSD-2-Clause-Patent\n"
         "#pragma once\n"
         "#include <stdint.h>\n"
@@ -1482,7 +1491,7 @@ def build_zhiyu_touch(board_path: Path) -> Path:
 
     src = (touch_dir / "Nt36536.cpp").read_text()
     src = replace_exact(src, "#include <libkern/crypto/sha2.h>\n", '#include "WifiSha256.h"\n', "Touch sha256")
-    src = replace_exact(src, '#include "ErhaiBoard.h"\n', '#include "ErhaiBoard.h"\n#include "ZhiyuFwAddon.h"\n', "Touch ZhiyuFwAddon")
+    src = replace_exact(src, '#include "ZhiyuBoard.h"\n', '#include "ZhiyuBoard.h"\n#include "ZhiyuFwAddon.h"\n', "Touch ZhiyuFwAddon")
     src = replace_exact(
         src,
         "IOBufferMemoryDescriptor *loadImage() {\n"
@@ -1792,7 +1801,7 @@ def build_zhiyu_touch(board_path: Path) -> Path:
     )
     gen_touch_cpp = write_text_if_changed(gen / "ZhiyuTouch.cpp", src)
 
-    spec = json.loads((touch_dir / "ErhaiTouch.json").read_text())
+    spec = json.loads((touch_dir / "ZhiyuTouch.json").read_text())
     spec["name"] = "ZhiyuTouch"
     spec["bundle"] = "org.zhiyu.driver.Touch"
     p = spec["personalities"].pop("ErhaiTouch")
@@ -1838,9 +1847,9 @@ def generate_zhiyu_audio_board_h(board: dict, out_h: Path) -> Path:
 def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     gen = GEN_SRC / "audio"
     gen.mkdir(parents=True, exist_ok=True)
-    generate_zhiyu_audio_board_h(board, gen / "ErhaiAudioBoard.h")
+    generate_zhiyu_audio_board_h(board, gen / "ZhiyuAudioBoard.h")
     write_text_if_changed(
-        gen / "ErhaiAudioFrontend.h",
+        gen / "ZhiyuAudioFrontend.h",
         "// SPDX-License-Identifier: BSD-2-Clause-Patent\n"
         "#pragma once\n"
         "namespace erhai_frontend { constexpr unsigned inputChannels = 2; }\n",
@@ -1854,7 +1863,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     common = DRIVERS / "common"
 
     # 1. ZhiyuAdsp (org.zhiyu.driver.Adsp): ADSP/SoCCP PAS loader + GLINK/QRTR/RPMh transport
-    adsp_entry_src = (adsp_drv / "ErhaiAdsp.cpp").read_text()
+    adsp_entry_src = (adsp_drv / "ZhiyuAdsp.cpp").read_text()
     adsp_entry_src = (
         adsp_entry_src.replace("ErhaiAdspIrq", "ZhiyuAdspIrq")
         .replace("ErhaiChargerServiceState", "ZhiyuChargerServiceState")
@@ -1869,7 +1878,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     )
     gen_sm_adsp = write_text_if_changed(gen / "Sm8750Adsp.cpp", sm_adsp_src)
 
-    adsp_spec = json.loads((adsp_drv / "ErhaiAdsp.json").read_text())
+    adsp_spec = json.loads((adsp_drv / "ZhiyuAdsp.json").read_text())
     adsp_spec["name"] = "ZhiyuAdsp"
     adsp_spec["bundle"] = "org.zhiyu.driver.Adsp"
     p = adsp_spec["personalities"].pop("ErhaiAdsp")
@@ -1902,7 +1911,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     audio_in_dir = DRIVERS / "soc/audio-input"
     board_path = ROOT / "boards/zhiyu/board.toml"
     subprocess.run(
-        [sys.executable, str(audio_in_dir / "board-header.py"), str(board_path), str(gen / "ErhaiMicBoard.h")],
+        [sys.executable, str(audio_in_dir / "board-header.py"), str(board_path), str(gen / "ZhiyuMicBoard.h")],
         check=True,
     )
 
@@ -1927,7 +1936,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     gen_sdw = write_text_if_changed(gen / "SoundWire.cpp", (audio_in_dir / "SoundWire.cpp").read_text())
     gen_wcd = write_text_if_changed(gen / "Wcd9390.cpp", (audio_in_dir / "Wcd9390.cpp").read_text())
 
-    audio_cpp = (audio_dir / "ErhaiAudio.cpp").read_text()
+    audio_cpp = (audio_dir / "ZhiyuAudio.cpp").read_text()
     audio_cpp = (
         audio_cpp.replace('"Erhai AudioReach"', '"Zhiyu AudioReach"')
         .replace("ErhaiAudio:", "ZhiyuAudio:")
@@ -1952,7 +1961,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     )
     gen_ar_c = write_text_if_changed(gen / "Sm8750AudioReach.c", ar_c)
 
-    audio_spec = json.loads((audio_dir / "ErhaiAudio.json").read_text())
+    audio_spec = json.loads((audio_dir / "ZhiyuAudio.json").read_text())
     audio_spec["name"] = "ZhiyuAudio"
     audio_spec["bundle"] = "org.zhiyu.driver.Audio"
     audio_spec["libraries"].pop("org.erhai.driver.ErhaiAdsp")
@@ -1986,7 +1995,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     )
 
     # 3. ZhiyuAudioOutput (org.zhiyu.driver.AudioOutput): CoreAudio IOAudio2 Built-in Speakers
-    out_cpp = (out_dir / "ErhaiAudioOutput.cpp").read_text().replace("ErhaiAudioOutput", "ZhiyuAudioOutput")
+    out_cpp = (out_dir / "ZhiyuAudioOutput.cpp").read_text().replace("ErhaiAudioOutput", "ZhiyuAudioOutput")
     gen_out_cpp = write_text_if_changed(gen / "ZhiyuAudioOutput.cpp", out_cpp)
 
     dev_cpp = (ar_dir / "Sm8750AudioDevice.cpp").read_text()
@@ -1998,7 +2007,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     )
     gen_dev_cpp = write_text_if_changed(gen / "Sm8750AudioDevice.cpp", dev_cpp)
 
-    out_spec = json.loads((out_dir / "ErhaiAudioOutput.json").read_text())
+    out_spec = json.loads((out_dir / "ZhiyuAudioOutput.json").read_text())
     out_spec["name"] = "ZhiyuAudioOutput"
     out_spec["bundle"] = "org.zhiyu.driver.AudioOutput"
     out_spec["libraries"].pop("org.erhai.driver.ErhaiAudio")
@@ -2115,7 +2124,7 @@ def build_zhiyu_power() -> Path:
 
     gen_smc_cpp = write_text_if_changed(gen / "AppleSMCBridge.cpp", (power_dir / "AppleSMCBridge.cpp").read_text())
 
-    pwr_cpp = (power_dir / "ErhaiPower.cpp").read_text()
+    pwr_cpp = (power_dir / "ZhiyuPower.cpp").read_text()
     pwr_cpp = replace_exact(
         pwr_cpp,
         "static void charge(uint64_t now) {\n",
@@ -2123,14 +2132,14 @@ def build_zhiyu_power() -> Path:
         "    // Lenovo zhiyu ADSP charger firmware manages charging autonomously; stay read-only observer.\n"
         "    (void)now;\n"
         "    return;\n",
-        "ErhaiPower.cpp disable OPLUS ChargeModel writes",
+        "ZhiyuPower.cpp disable OPLUS ChargeModel writes",
     )
     pwr_cpp = replace_exact(
         pwr_cpp,
         "    bool verify = c.stage == Sm8750ContractVerify && !c.wire && !c.in_flight && !(c.features & 16u);",
         "    // Lenovo standard Qualcomm UCSI does not implement OnePlus ERHAI_READ_PDOS; never block UCSI/battery pump on verify.\n"
         "    bool verify = false;",
-        "ErhaiPower.cpp skip OPLUS ERHAI_READ_PDOS without deadlocking UCSI/battery pump",
+        "ZhiyuPower.cpp skip OPLUS ERHAI_READ_PDOS without deadlocking UCSI/battery pump",
     )
     pwr_cpp = (
         pwr_cpp.replace("org.erhai.driver.ErhaiPower", "org.zhiyu.driver.Power")
@@ -2139,7 +2148,7 @@ def build_zhiyu_power() -> Path:
     )
     gen_pwr_cpp = write_text_if_changed(gen / "ZhiyuPower.cpp", pwr_cpp)
 
-    spec = json.loads((power_dir / "ErhaiPower.json").read_text())
+    spec = json.loads((power_dir / "ZhiyuPower.json").read_text())
     spec["name"] = "ZhiyuPower"
     spec["bundle"] = "org.zhiyu.driver.Power"
     spec["libraries"].pop("org.erhai.driver.ErhaiAdsp")
@@ -2637,14 +2646,14 @@ def build_sm8750_thermal(board_path: Path) -> Path:
     gen.mkdir(parents=True, exist_ok=True)
 
     subprocess.run(
-        [sys.executable, str(therm_dir / "board-header.py"), str(board_path), str(gen / "ErhaiThermalConnectors.h")],
+        [sys.executable, str(therm_dir / "board-header.py"), str(board_path), str(gen / "ZhiyuThermalConnectors.h")],
         check=True,
     )
 
     # Copy all thermal headers and .inc files into gen/ (therm_dir excluded from includes).
     for f in sorted(list(therm_dir.glob("*.h")) + list(therm_dir.glob("*.inc"))):
         text = f.read_text()
-        if f.name == "ErhaiThermalBoard.h":
+        if f.name == "ZhiyuThermalBoard.h":
             text = replace_exact(
                 text,
                 "constexpr Trip tsensHot{120000, 5000}, cpuPassive{118000, 8000}, gpuPassive{105000, 5000};\n"
@@ -2663,19 +2672,19 @@ def build_sm8750_thermal(board_path: Path) -> Path:
                 "constexpr int criticalMilliC = 125000;\n"
                 "constexpr unsigned cpuPollMs = 250, gpuPollMs = 4, xoPollMs = 5000, skinPollMs = 2000;\n"
                 "constexpr unsigned xoGpuLowerState = 5, skinLowerState = 2;",
-                "ErhaiThermalBoard.h Lenovo trips and skin zone",
+                "ZhiyuThermalBoard.h Lenovo trips and skin zone",
             )
             text = replace_exact(
                 text,
                 'constexpr ChannelDesc xo={"xo","xo-therm","xo",0x44,Gen::gen3,1360,200,Role::board};',
                 'constexpr ChannelDesc xo={"xo","pmk8550_xo_therm_cust","xo",0x14d,Gen::gen3,1360,200,Role::board};',
-                "ErhaiThermalBoard.h Lenovo xo channel 0x14d",
+                "ZhiyuThermalBoard.h Lenovo xo channel 0x14d",
             )
             text = replace_exact(
                 text,
                 'constexpr ChannelDesc skin={"skin","skin-therm","skin",0x144,Gen::gen3,1360,200,Role::board};',
                 'constexpr ChannelDesc skin={"skin","pm8550_ap_therm","skin",0x144,Gen::gen3,1360,200,Role::board};',
-                "ErhaiThermalBoard.h Lenovo ap-therm skin label",
+                "ZhiyuThermalBoard.h Lenovo ap-therm skin label",
             )
         elif f.name == "ThermalEnvelope.h":
             text = replace_exact(

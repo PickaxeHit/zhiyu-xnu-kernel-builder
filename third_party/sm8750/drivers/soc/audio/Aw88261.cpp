@@ -4,7 +4,7 @@
 // Copyright (c) 2023 awinic Technology CO., LTD
 // Original authors: Jimmy Zhang and Weidong Wang.
 #include "Hardware.h"
-#include "ErhaiAudioBoard.h"
+#include "ZhiyuAudioBoard.h"
 #include "AwRegisters.h"
 #include "AwSysst.h"
 #include "AwProfile.h"

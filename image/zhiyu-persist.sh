@@ -5,18 +5,18 @@
 #     sound, the login window's language, ...) lived in memory only. The variables the loader and kernel provide at boot
 #     are left alone; every other variable is saved while the system runs and at shutdown, and set again at the next boot.
 #   - The last known time. With the build time it is the floor for a boot without a network whose RTC has no valid
-#     offset yet (erhai-state.sh applies it early); the kernel then writes the RTC offset from it.
+#     offset yet (zhiyu-state.sh applies it early); the kernel then writes the RTC offset from it.
 # And, once per Data volume, the computer's own name from its Wi-Fi address, so that tablets on one network differ.
 set -u
 # The saved variables include the Wi-Fi networks macOS keeps in NVRAM (preferred-networks): root only.
 umask 077
-dir=/private/var/db/erhai-persist
+dir=/private/var/db/zhiyu-persist
 saved=$dir/nvram.txt
 baseline=$dir/nvram-boot.txt
-clock=/private/var/db/erhai-clock
+clock=/private/var/db/zhiyu-clock
 /bin/mkdir -p "$dir" && /bin/chmod 700 "$dir"
 
-say() { printf 'erhai-persist: %s\n' "$*"; }
+say() { printf 'zhiyu-persist: %s\n' "$*"; }
 
 # nvram -p prints NAME<tab>VALUE, binary values percent-encoded; nvram -f reads the same lines back.
 current() {
@@ -111,10 +111,10 @@ if [ ! -f "$dir/named" ]; then
                 suffix=$(/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice |
                     /usr/bin/sed -n 's/.*"IOPlatformUUID" = "\([0-9A-F]\{4\}\).*/\1/p' | /usr/bin/head -n 1)
             fi
-            if [ -n "$suffix" ] && /usr/sbin/scutil --set ComputerName "OnePlus Pad 2 Pro ($suffix)" &&
-                /usr/sbin/scutil --set LocalHostName "OnePlus-Pad-2-Pro-$suffix"; then
+            if [ -n "$suffix" ] && /usr/sbin/scutil --set ComputerName "Lenovo Pad Pro GT 13 ($suffix)" &&
+                /usr/sbin/scutil --set LocalHostName "Zhiyu-Pad-$suffix"; then
                 /usr/bin/touch "$dir/named"
-                say "computer name OnePlus Pad 2 Pro ($suffix), local host name OnePlus-Pad-2-Pro-$suffix"
+                say "computer name Lenovo Pad Pro GT 13 ($suffix), local host name Zhiyu-Pad-$suffix"
             fi
         fi
     fi

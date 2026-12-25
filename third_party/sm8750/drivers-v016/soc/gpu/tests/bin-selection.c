@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Exercise the real table selector with the board's firmware-derived OPPs.
 #include "Sm8750SocInfo.h"
-#include "ErhaiGpuInputs.h"
+#include "ZhiyuGpuInputs.h"
 #include <assert.h>
 #include <stdio.h>
 static const Sm8750GpuLevel levels[][16]={SM8750_GPU_BIN0_LEVELS,SM8750_GPU_BIN1_LEVELS,

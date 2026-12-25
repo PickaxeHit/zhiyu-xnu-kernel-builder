@@ -70,7 +70,7 @@ using sm8750smmu::planSmmuStream;
 #include "HidInput.h"
 #include "UsbHidDescriptors.h"   // package/ErhaiKeyboard: the keyboard (+ consumer) and pointer report descriptors, shared
 #include "UsbNet.h"           // the network function's macOS side (Sm8750UsbNet.cpp)
-#include "ErhaiBacklightClient.h"   // package/ErhaiBacklight: brightness keys to the backlight (erhai-backlight-keys=1)
+#include "ZhiyuBacklightClient.h"   // package/ErhaiBacklight: brightness keys to the backlight (erhai-backlight-keys=1)
 #include "UsbIdle.h"          // the USB thread's wait tiers
 #include "UsbSleep.h"         // a system sleep's steps and the QSCRATCH guard
 #include "UsbDomain.h"
@@ -2649,7 +2649,7 @@ void hidThread(void *, wait_result_t)
         hidReply("err %s", c.error ? c.error : "?");
         continue;
       }
-      // erhai-backlight-keys=1: the brightness usages and Right Ctrl + 1/2 also step the panel backlight (ErhaiBacklightClient.h);
+      // erhai-backlight-keys=1: the brightness usages and Right Ctrl + 1/2 also step the panel backlight (ZhiyuBacklightClient.h);
       // the reports went to macOS as always.
       if (erhaibacklight::keysEnabled()) {
         if (c.op == HidOp::release) brightness = erhaibacklight::KeyWatch();

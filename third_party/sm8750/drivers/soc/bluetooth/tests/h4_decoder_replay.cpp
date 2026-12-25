@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Coupled H4Decoder (kMax=4+2064) + ErhaiBtHciShim offline replay test (ASan + UBSan).
-#include "ErhaiBtHciShim.h"
+#include "ZhiyuBtHciShim.h"
 #include "HciH4.h"
 #include <algorithm>
 #include <cassert>

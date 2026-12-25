@@ -14,8 +14,8 @@ audio = local / 'audio/Sm8750Audio'
 power = local / 'power'
 adsp = power / 'Sm8750Power'
 drivers = runpy.run_path(str(repo / 'tools/build-support/drivers.py'))
-subprocess.run([sys.executable, local/'audio/board-header.py', repo/'boards/erhai/board.toml', work/'ErhaiAudioBoard.h'], check=True)
-subprocess.run([sys.executable, local/'audio-input/board-header.py', repo/'boards/erhai/board.toml', work/'ErhaiMicBoard.h'], check=True)
+subprocess.run([sys.executable, local/'audio/board-header.py', repo/'boards/erhai/board.toml', work/'ZhiyuAudioBoard.h'], check=True)
+subprocess.run([sys.executable, local/'audio-input/board-header.py', repo/'boards/erhai/board.toml', work/'ZhiyuMicBoard.h'], check=True)
 deps = [work, drivers['INCLUDE']]
 targets = sys.argv[1:] or ['ErhaiAdsp', 'ErhaiAudio']
 if 'ErhaiAdsp' in targets:

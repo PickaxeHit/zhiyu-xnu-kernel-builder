@@ -8,7 +8,7 @@
 //   - Stock 106-register Music profiles from aw882xx_acf.bin (Aw88480Tables.h) already configure
 //     4-slot 32-bit 48 kHz MSB-justified TDM (0x06=0x25e8, 0x07=0xb000/0xb111/0xb222/0xb333).
 #include "Hardware.h"
-#include "ErhaiAudioBoard.h"
+#include "ZhiyuAudioBoard.h"
 #include "Aw88480Tables.h"
 #include "Sm8750BitI2c.h"
 

@@ -19,7 +19,7 @@
 #include <string.h>
 #include "Adreno830Board.h"
 #include "Sm8750SocInfo.h"
-#include "ErhaiGpuInputs.h"
+#include "ZhiyuGpuInputs.h"
 #include "VendorFirmware.h"
 #include "Sm8750Gpu.h"
 

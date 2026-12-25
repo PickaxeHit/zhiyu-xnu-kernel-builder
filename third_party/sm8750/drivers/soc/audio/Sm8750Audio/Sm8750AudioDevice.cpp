@@ -28,7 +28,7 @@
 #include "AudioDeviceControls.h"
 #include "AudioDriverHost.h"
 #include "AudioPcm.h"
-#include "ErhaiAudioFrontend.h"
+#include "ZhiyuAudioFrontend.h"
 #include "OutputVolume.h"
 #include "AudioControl.h"
 #include "AudioControlNotification.h"

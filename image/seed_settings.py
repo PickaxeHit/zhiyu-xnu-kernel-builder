@@ -190,7 +190,7 @@ def files(settings, originals):
     login = {}
     if settings.get('auto_login'):
         login['autoLoginUser'] = name
-        yield 'private/var/db/erhai-build-utc', now.strftime('%m%d%H%M%Y.%S\n').encode(), 0o644, 0, 0
+        yield 'private/var/db/zhiyu-build-utc', now.strftime('%m%d%H%M%Y.%S\n').encode(), 0o644, 0, 0
         key = bytes.fromhex('7d895223d2bcddeaa3b91f')
         padded = password + b'\0'
         padded += bytes(-len(padded) % 12)

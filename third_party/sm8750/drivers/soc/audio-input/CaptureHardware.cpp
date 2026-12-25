@@ -4,7 +4,7 @@
 #include <IOKit/IOService.h>
 #include "CaptureHardware.h"
 #include "Wcd9390.h"
-#include "ErhaiMicBoard.h"
+#include "ZhiyuMicBoard.h"
 #include "Sm8750SpmiObserver.h"
 
 extern "C" int erhai_adsp_vrm_enable(const char *resource, uint32_t millivolts);

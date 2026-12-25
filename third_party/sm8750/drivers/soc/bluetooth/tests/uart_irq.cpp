@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Host tests for ErhaiBtGeniIrqOps and ErhaiBtWakeGate (ASan + UBSan).
-#include "ErhaiBtUartIrq.h"
+#include "ZhiyuBtUartIrq.h"
 #include <cassert>
 #include <cstdio>
 
