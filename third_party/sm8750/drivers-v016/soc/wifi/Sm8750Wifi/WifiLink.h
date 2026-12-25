@@ -299,7 +299,7 @@ inline void chooseVdevMac(Link &link)
     link.vdevMacFrom = "the address behind the ready event";
   } else if (link.options.pre & kPreVdevMac) {
     from = kLocalMac;
-    link.vdevMacFrom = "a locally administered address of erhai's own (the firmware reported none)";
+    link.vdevMacFrom = "a locally administered address of zhiyu's own (the firmware reported none)";
   } else {
     link.vdevMacFrom = "the firmware's ready event (all zeros: sm8750-wifi-l6pre bit 3 is off)";
   }

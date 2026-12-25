@@ -34,7 +34,7 @@ typedef struct Sm8750PcmTransport {
     void (*bind_output)(void *context, const Sm8750OutputSink *sink);
 } Sm8750PcmTransport;
 
-/* ErhaiAudio.cpp: the DSP transport. */
+/* ZhiyuAudio.cpp: the DSP transport. */
 const Sm8750PcmTransport *sm8750_pcm_dsp(void);
 /* 0 not tried, 1 transport set, 2 family loaded, 3 classes linked, 4 published; negative: failed there. */
 int sm8750_audio_devices_stage(void);

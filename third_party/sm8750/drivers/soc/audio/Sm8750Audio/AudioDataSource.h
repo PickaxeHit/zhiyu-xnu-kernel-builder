@@ -5,7 +5,7 @@
 /* Each device has one fixed route. CoreAudio 27.3 HALS_IOA2Control::GetPropertyData
  * reads the current value and looks up its name in the selectors array. */
 template <class Dictionary, class Number, class String, class Array, class Boolean, class SetNumber>
-static void erhai_audio_add_data_source(Array *controls, uint32_t id, bool input, Boolean *readOnly, SetNumber number)
+static void zhiyu_audio_add_data_source(Array *controls, uint32_t id, bool input, Boolean *readOnly, SetNumber number)
 {
     // IOAudioTypes.h: kIOAudioSelectorControlSelectionValueInternal{Microphone,Speaker}.
     const uint32_t source = input ? 0x696d6963U : 0x6973706bU; // 'imic', 'ispk'

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // The power key with Sm8750Policy (docs/policy.md 5.1): what the buttons report tells macOS about it, and when Sm8750Policy is asked.
-// Portable (no kernel headers): ErhaiButtons.cpp feeds it the debounced key after every sample, tests/buttons_host.cpp drives it.
+// Portable (no kernel headers): ZhiyuButtons.cpp feeds it the debounced key after every sample, tests/buttons_host.cpp drives it.
 //
 //   no Sm8750Policy (hold false at the press)   the press is reported as it happens, down and up (as before this existed)
 //   Sm8750Policy there (hold true at the press) nothing is reported at the press;
@@ -10,12 +10,12 @@
 //                                              not taken: the HID Power usage down and up at once (macOS's power key, late by the press)
 // The choice is made at the press: a press that started reported stays so until its release. reset() (after a system wake) forgets
 // a press in progress; the report then says the key is up (the kernel held the press that woke the tablet until its release).
-#ifndef ERHAI_BUTTONS_POWER_KEY_H
-#define ERHAI_BUTTONS_POWER_KEY_H
+#ifndef ZHIYU_BUTTONS_POWER_KEY_H
+#define ZHIYU_BUTTONS_POWER_KEY_H
 #include <stdint.h>
 #include "HidReports.h"
 
-namespace erhaibuttons {
+namespace zhiyubuttons {
 
 constexpr uint32_t kLongPressMs = 1500;   // Sm8750Policy's sm8750policy::kLongPressMs
 
@@ -88,5 +88,5 @@ class PowerKey {
   uint32_t shortPresses_ = 0, longPresses_ = 0;
 };
 
-}  // namespace erhaibuttons
+}  // namespace zhiyubuttons
 #endif

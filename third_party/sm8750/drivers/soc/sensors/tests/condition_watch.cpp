@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Host unit tests for Sm8750Sensors/SensorsWatch.h:
-// verifies NativeGopDisplay Follow integration, ErhaiKeyboard gIOFirstPublishNotification + CAS,
+// verifies NativeGopDisplay Follow integration, ZhiyuKeyboard gIOFirstPublishNotification + CAS,
 // interest registration, and filtering of erhai-keyboard-hall vs erhai-keyboard-attached.
 #include "SensorsWatch.h"
 #include <assert.h>
@@ -59,24 +59,24 @@ testDisplayAndKeyboardNotifications()
   assert(h.watch.displayState() == sm8750display::kOn);
   assert(h.wakes == wakesAfterPanel + 1);
 
-  // Late ErhaiKeyboard claimed once via gIOFirstPublishNotification and interest registered.
-  auto *kb = new IOService("ErhaiKeyboard");
+  // Late ZhiyuKeyboard claimed once via gIOFirstPublishNotification and interest registered.
+  auto *kb = new IOService("ZhiyuKeyboard");
   kb->setProp("CoverConnected", new OSBoolean(true));
   host_iokit::publishService(kb);
   assert(h.watch.keyboard() == kb && h.watch.keyboardInterested());
-  assert(h.found.size() == 2 && h.found[1].first == "ErhaiKeyboard" && h.found[1].second);
+  assert(h.found.size() == 2 && h.found[1].first == "ZhiyuKeyboard" && h.found[1].second);
   const int wakesAfterKb = h.wakes;
   assert(wakesAfterKb == wakesAfterPanel + 2);
 
   // Hall-sensor messages are ignored (c.lid is unused); attached messages wake immediately.
-  kb->messagePropertyChange("erhai-keyboard-hall");
+  kb->messagePropertyChange("zhiyu-keyboard-hall");
   assert(h.wakes == wakesAfterKb);
   kb->setProp("CoverConnected", new OSBoolean(false));
-  kb->messagePropertyChange("erhai-keyboard-attached");
+  kb->messagePropertyChange("zhiyu-keyboard-attached");
   assert(h.wakes == wakesAfterKb + 1);
 
-  // A second ErhaiKeyboard instance is rejected by CAS without leaking or re-logging.
-  auto *kb2 = new IOService("ErhaiKeyboard");
+  // A second ZhiyuKeyboard instance is rejected by CAS without leaking or re-logging.
+  auto *kb2 = new IOService("ZhiyuKeyboard");
   host_iokit::publishService(kb2);
   assert(h.watch.keyboard() == kb && h.found.size() == 2);
   assert(kb2->interestCount() == 0 && kb2->retainCount() == 1);
@@ -92,15 +92,15 @@ void
 testAlreadyPublishedServicesAndMessageFilter()
 {
   host_iokit::reset();
-  assert(!sm8750sensors::isKeyboardAttachedMessage(0xe0000001u, "erhai-keyboard-attached"));
-  assert(!sm8750sensors::isKeyboardAttachedMessage(kIOMessageServicePropertyChange, "erhai-keyboard-hall"));
-  assert(sm8750sensors::isKeyboardAttachedMessage(kIOMessageServicePropertyChange, "erhai-keyboard-attached"));
+  assert(!sm8750sensors::isKeyboardAttachedMessage(0xe0000001u, "zhiyu-keyboard-attached"));
+  assert(!sm8750sensors::isKeyboardAttachedMessage(kIOMessageServicePropertyChange, "zhiyu-keyboard-hall"));
+  assert(sm8750sensors::isKeyboardAttachedMessage(kIOMessageServicePropertyChange, "zhiyu-keyboard-attached"));
   assert(sm8750sensors::isKeyboardAttachedMessage(kIOMessageServicePropertyChange, nullptr));
 
   auto *panel = new IOService("NativeGopDisplay");
   panel->setProp(sm8750display::kMessagesKey, new OSBoolean(true));
   panel->setProp(sm8750display::kPowerKey, new OSBoolean(true));
-  auto *kb = new IOService("ErhaiKeyboard");
+  auto *kb = new IOService("ZhiyuKeyboard");
   host_iokit::publishService(panel);
   host_iokit::publishService(kb);
 
@@ -109,7 +109,7 @@ testAlreadyPublishedServicesAndMessageFilter()
   assert(h.watch.startKeyboard(&SensorHarness::onWake, &SensorHarness::onFound, &h));
   assert(h.found.size() == 2);
   assert(h.found[0].first == "NativeGopDisplay" && h.found[0].second);
-  assert(h.found[1].first == "ErhaiKeyboard" && h.found[1].second);
+  assert(h.found[1].first == "ZhiyuKeyboard" && h.found[1].second);
   assert(h.watch.displayState() == sm8750display::kOn && h.watch.keyboard() == kb);
 
   h.watch.stop();

@@ -231,7 +231,7 @@ bool readSurfaceIntoRaw(EncHostSession *s, uint32_t id, uint8_t *rawDst, uint32_
   }
   if (!ok && s->surfaceDiagLogs < 4) {
     ++s->surfaceDiagLogs;
-    erhai_log::logf("Sm8750VideoVTEnc: ",
+    zhiyu_log::logf("Sm8750VideoVTEnc: ",
           "surface read failed id %u pid %d %s fmt %08x planes %u "
           "p0 %llux%llu off %llu bpr %llu p1 %llux%llu off %llu bpr %llu sz %llu want %ux%u %ub raw %u",
           id, s->cb.pid, found ? "layout" : "refused", v.format, v.planes,

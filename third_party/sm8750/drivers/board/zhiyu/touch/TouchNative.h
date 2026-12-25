@@ -6,12 +6,12 @@
 // TouchScreenHid.h (Contact Identifier = slot + 1), handles clean lifts, palm cancellation (Tip + Untouch
 // followed by release, blocked until every contact lifts), and recovery cancellation in landscape panel
 // axes (rotated by BackBoard via displayUUID).
-#ifndef ERHAI_TOUCH_NATIVE_H
-#define ERHAI_TOUCH_NATIVE_H
+#ifndef ZHIYU_TOUCH_NATIVE_H
+#define ZHIYU_TOUCH_NATIVE_H
 #include <stdint.h>
 #include "TouchScreenHid.h"
 
-namespace erhaitouch {
+namespace zhiyutouch {
 
 struct NativeContact {
   uint8_t id;
@@ -173,5 +173,5 @@ inline void nativeUpdate(NativeRouter &r, const NativeContact *c, unsigned n, in
   if (send) detail::nativeEmit(r, o, out);
 }
 
-}  // namespace erhaitouch
+}  // namespace zhiyutouch
 #endif

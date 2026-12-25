@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Verify ErhaiDpuBoard.h panel chromaticities, HiDPI limits, SMMU slot size and ProductID."""
+"""Verify ZhiyuDpuBoard.h panel chromaticities, HiDPI limits, SMMU slot size and ProductID."""
 from pathlib import Path
 import re
 import sys
@@ -9,7 +9,7 @@ import tomllib
 
 def main():
     header = Path(sys.argv[1]).read_text()
-    board = tomllib.loads(Path('boards/erhai/board.toml').read_text())
+    board = tomllib.loads(Path('boards/zhiyu/board.toml').read_text())
     panel = board['display']['panel']
     hidpi = board['display']['hidpi']
     pw, ph = panel['active']

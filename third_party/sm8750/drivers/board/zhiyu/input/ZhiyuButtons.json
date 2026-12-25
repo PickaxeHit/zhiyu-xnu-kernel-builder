@@ -1,8 +1,8 @@
 {
-  "name": "ErhaiButtons",
-  "bundle": "org.erhai.driver.ErhaiButtons",
+  "name": "ZhiyuButtons",
+  "bundle": "org.zhiyu.driver.Buttons",
   "version": "1.0.0",
-  "objects": "@OUT@/native-kexts/ErhaiButtons/objects.json",
+  "objects": "@OUT@/native-kexts/ZhiyuButtons/objects.json",
   "start": "_native_kext_start",
   "stop": "_native_kext_stop",
   "libraries": {
@@ -13,17 +13,17 @@
     "com.apple.kpi.mach": "18.0.0",
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
-    "org.erhai.driver.Sm8750Gpu": "1.0.0"
+    "org.zhiyu.driver.Sm8750Gpu": "1.0.0"
   },
   "personalities": {
-    "ErhaiButtons": {
-      "CFBundleIdentifier": "org.erhai.driver.ErhaiButtons",
-      "IOClass": "ErhaiButtons",
+    "ZhiyuButtons": {
+      "CFBundleIdentifier": "org.zhiyu.driver.Buttons",
+      "IOClass": "ZhiyuButtons",
       "IOProviderClass": "IOPlatformExpertDevice",
       "IOProbeScore": 100,
-      "IOMatchCategory": "ErhaiButtons"
+      "IOMatchCategory": "ZhiyuButtons"
     },
-    "ErhaiButtonsHIDEventDriver": {
+    "ZhiyuButtonsHIDEventDriver": {
       "CFBundleIdentifier": "com.apple.iokit.IOHIDFamily",
       "IOClass": "IOHIDEventDriver",
       "IOProviderClass": "IOHIDInterface",
@@ -33,7 +33,7 @@
     }
   },
   "vtable": {
-    "class": "ErhaiButtonsHID",
+    "class": "ZhiyuButtonsHID",
     "base": "IOHIDDevice",
     "base_kext": "com.apple.iokit.IOHIDFamily",
     "slots": 334,

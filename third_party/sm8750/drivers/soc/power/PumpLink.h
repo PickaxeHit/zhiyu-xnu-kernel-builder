@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// The link between ErhaiPower (the charge model and the battery manager) and ErhaiPump (the charge pump session).
-// ErhaiPower exports these calls and ErhaiPump links against it; ErhaiPower does not depend on the pump driver.
+// The link between ZhiyuPower (the charge model and the battery manager) and ZhiyuPump (the charge pump session).
+// ZhiyuPower exports these calls and ZhiyuPump links against it; ZhiyuPower does not depend on the pump driver.
 #pragma once
 #include <stdint.h>
 #include "ChargePump.h"
 
-namespace erhaipower {
+namespace zhiyupower {
 // What the pump thread gets back on each sync.
 struct PumpFeed {
     PumpWant want;              // the model's last decision
@@ -24,13 +24,13 @@ struct PumpPower {
 }
 
 extern "C" {
-// The pump thread's wake-up: ErhaiPower calls wake(ctx) when the model's want changes and once when it starts, never
-// under its own lock. It may attach before ErhaiPower starts. False when wake is null or another pump is attached.
-bool erhai_power_pump_attach(void (*wake)(void *ctx), void *ctx);
+// The pump thread's wake-up: ZhiyuPower calls wake(ctx) when the model's want changes and once when it starts, never
+// under its own lock. It may attach before ZhiyuPower starts. False when wake is null or another pump is attached.
+bool zhiyu_power_pump_attach(void (*wake)(void *ctx), void *ctx);
 // Withdraws it; on return no wake call runs or follows.
-void erhai_power_pump_detach(void);
+void zhiyu_power_pump_detach(void);
 // Hands over the session's report (recheck: the model should run now) and returns the model's want and battery facts.
-void erhai_power_pump_sync(const erhaipower::PumpStatus *status, bool recheck, erhaipower::PumpFeed *out);
+void zhiyu_power_pump_sync(const zhiyupower::PumpStatus *status, bool recheck, zhiyupower::PumpFeed *out);
 // The pump's input power while it delivers; zeroes when it does not.
-void erhai_power_pump_power(const erhaipower::PumpPower *power);
+void zhiyu_power_pump_power(const zhiyupower::PumpPower *power);
 }

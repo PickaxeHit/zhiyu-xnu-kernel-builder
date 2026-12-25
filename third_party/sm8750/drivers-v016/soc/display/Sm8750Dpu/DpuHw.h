@@ -6,7 +6,7 @@
 // panel XML in the piano UEFI trees ("XML"). docs/drivers/dpu.md has the same facts with their state (verified / inferred /
 // needs-boot). Offsets are from the block's base; the absolute address is base + offset.
 #pragma once
-#include "ErhaiDpuBoard.h"
+#include "ZhiyuDpuBoard.h"
 
 namespace sm8750dpu {
 

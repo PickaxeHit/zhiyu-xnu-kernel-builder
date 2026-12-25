@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 #include <IOKit/IOLocks.h>
-namespace erhai {
+namespace zhiyu {
 using HardwareAction = int (*)(void *);
 // All scheduling and result consumption is performed by the one GPR worker.
 bool initializeHardwareJobs(IOLock *lock, void (*notifyLocked)());

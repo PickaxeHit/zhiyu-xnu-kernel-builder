@@ -1,6 +1,6 @@
 {
   "name": "NativeGopDisplay",
-  "bundle": "org.erhai.driver.NativeGopDisplay",
+  "bundle": "org.zhiyu.driver.Display",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/NativeGopDisplay/objects.json",
   "start": "_native_kext_start",
@@ -18,13 +18,13 @@
   },
   "personalities": {
     "NativeGopDisplay": {
-      "CFBundleIdentifier": "org.erhai.driver.NativeGopDisplay",
+      "CFBundleIdentifier": "org.zhiyu.driver.Display",
       "IOClass": "NativeGopDisplay",
       "IOProviderClass": "AppleParavirtGPU",
       "IOProbeScore": 5000
     },
     "NativeGopDisplayExternal": {
-      "CFBundleIdentifier": "org.erhai.driver.NativeGopDisplay",
+      "CFBundleIdentifier": "org.zhiyu.driver.Display",
       "IOClass": "NativeGopDisplay",
       "IOMatchCategory": "NativeGopDisplayExternal",
       "IOProviderClass": "AppleParavirtGPU",
@@ -32,7 +32,7 @@
       "NativeGopDisplayRole": "external"
     },
     "AppleParavirtGPU": {
-      "CFBundleIdentifier": "org.erhai.driver.NativeGopDisplay",
+      "CFBundleIdentifier": "org.zhiyu.driver.Display",
       "IOClass": "AppleParavirtGPU",
       "IOProviderClass": "IOPlatformDevice",
       "IONameMatch": "paravirtualizedgraphics,gpu",

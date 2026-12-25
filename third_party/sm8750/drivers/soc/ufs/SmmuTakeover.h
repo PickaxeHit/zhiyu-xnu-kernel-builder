@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Origin: https://github.com/xuqian-git/UniXNU-erhai @ c18858bb442308cd6ed5dcf8539fb82e8ecb8fb1, drivers/NativeUfs/SmmuTakeover.h
-// qian, 2026-10-23: NativeUfs: erhai UFS reads work (identity stage-1 SMMU context, Hibern8 exit)
+// qian, 2026-10-23: NativeUfs: zhiyu UFS reads work (identity stage-1 SMMU context, Hibern8 exit)
 // Plan before any SMMU write. Interface register facts: ARM SMMUv2.
 #include "Zhiyu.h"
 #include "SmmuAsid.h"

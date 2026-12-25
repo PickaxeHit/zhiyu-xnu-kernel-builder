@@ -2,7 +2,7 @@
 #include "../StylusHid.h"
 #include <cassert>
 #include <cstdio>
-using namespace erhaitouch::stylus;
+using namespace zhiyutouch::stylus;
 int main(){
     assert(validatePenDescriptor(kPenDescriptor.bytes,kPenDescriptor.length));
     uint8_t frame[120]={};auto *p=frame+65;p[0]=1;p[1]=0x42;p[2]=0x40;p[3]=0x2e;p[4]=0xe0;
@@ -29,7 +29,7 @@ int main(){
     }
     auto opposite=mapSensorPen({{23999,33919},{kInRange,0,0,0}},0);
     assert(opposite.point.x==33919 && opposite.point.y==0);
-    // NtPen::decodeFrame validates only the 14-byte pen block; ErhaiTouchHID::report gates the full
+    // NtPen::decodeFrame validates only the 14-byte pen block; ZhiyuTouchHID::report gates the full
     // frame on checksum(frame, 65) first (linux-sm8750 nt36536.c:892-898).
     frame[0]=1;assert(!checksum(frame,65) && codec.decodeFrame(frame,120,sample)==PenDecode::Sample);
     p[13]^=1;assert(codec.decodeFrame(frame,120,sample)==PenDecode::Ignore);p[13]^=1;

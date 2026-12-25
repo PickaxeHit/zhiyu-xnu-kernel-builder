@@ -2,7 +2,7 @@
 // PMIC GLINK client for the Qualcomm OPLUS battery manager, UCSI PPM, and USBC_PAN port notifications.
 // The ADSP service owns the DSP, transport, and charger-domain discovery.
 #include "PowerSource.h"
-#include "ErhaiPowerBoard.h"
+#include "ZhiyuPowerBoard.h"
 #include "Sm8750AdspContract.h"
 #include "UsbcObservation.h"
 #include "PortEvents.h"
@@ -24,7 +24,7 @@
 #include <kern/sched_prim.h>
 #include <kern/thread.h>
 
-namespace erhaipower {
+namespace zhiyupower {
 constexpr uint32_t pdUp = 0x1fffffff;
 constexpr unsigned slots = 32;
 struct Frame {
@@ -77,8 +77,8 @@ struct PenLinkState {
     PenHboostBridge bridge;
 };
 static PenLinkState penLink;
-static erhaipower::UsbcWakeSlot usbcWake;
-static erhaipower::UsbcWakeTracker usbcWakeTracker;
+static zhiyupower::UsbcWakeSlot usbcWake;
+static zhiyupower::UsbcWakeTracker usbcWakeTracker;
 // While a pump session is wanted or closing the battery manager is read this often: the session takes the gauge
 // on its 250 ms tick (sc8547a's attach work) and counts a reading older than 1 s as failed.
 constexpr uint64_t pumpPeriodMs = 250;
@@ -102,13 +102,13 @@ static void wakePump() {
     if (wake) wake(ctx);
     __atomic_sub_fetch(&pumpLink.calls, 1, __ATOMIC_SEQ_CST);
 }
-extern "C" bool erhai_power_pump_attach(void (*wake)(void *), void *ctx) {
+extern "C" bool zhiyu_power_pump_attach(void (*wake)(void *), void *ctx) {
     if (!wake || __atomic_load_n(&pumpLink.wake, __ATOMIC_SEQ_CST)) return false;
     __atomic_store_n(&pumpLink.ctx, ctx, __ATOMIC_SEQ_CST);
     __atomic_store_n(&pumpLink.wake, wake, __ATOMIC_SEQ_CST);
     return true;
 }
-extern "C" void erhai_power_pump_detach(void) {
+extern "C" void zhiyu_power_pump_detach(void) {
     __atomic_store_n(&pumpLink.wake, nullptr, __ATOMIC_SEQ_CST);
     while (__atomic_load_n(&pumpLink.calls, __ATOMIC_SEQ_CST)) IODelay(10);
 }
@@ -119,15 +119,15 @@ static void wakePen() {
     if (wake) wake(ctx);
     __atomic_sub_fetch(&penLink.calls, 1, __ATOMIC_SEQ_CST);
 }
-extern "C" bool erhai_power_pen_attach(void (*wake)(void *), void *ctx) {
+extern "C" bool zhiyu_power_pen_attach(void (*wake)(void *), void *ctx) {
     if (!wake || __atomic_load_n(&penLink.wake, __ATOMIC_SEQ_CST)) return false;
     __atomic_store_n(&penLink.ctx, ctx, __ATOMIC_SEQ_CST);
     __atomic_store_n(&penLink.wake, wake, __ATOMIC_SEQ_CST);
     return true;
 }
-extern "C" void erhai_power_pen_detach(void) {
+extern "C" void zhiyu_power_pen_detach(void) {
     __atomic_store_n(&penLink.wake, nullptr, __ATOMIC_SEQ_CST);
-    // Drain any in-progress wake callback using the same 10 us spin as erhai_power_pump_detach (ErhaiPower.cpp).
+    // Drain any in-progress wake callback using the same 10 us spin as zhiyu_power_pump_detach (ZhiyuPower.cpp).
     while (__atomic_load_n(&penLink.calls, __ATOMIC_SEQ_CST)) IODelay(10);
 }
 extern "C" bool sm8750_usbc_wake_attach(void (*wake)(void *), void *ctx) {
@@ -170,7 +170,7 @@ static bool setSmcChargeLimit(unsigned percent, uint8_t flags) {
     return true;
 }
 static unsigned chargeLimitNow() { return unpackSmcChargeState(__atomic_load_n(&chargeState, __ATOMIC_RELAXED)).limit; }
-extern "C" void erhai_power_pump_sync(const PumpStatus *status, bool recheck, PumpFeed *out) {
+extern "C" void zhiyu_power_pump_sync(const PumpStatus *status, bool recheck, PumpFeed *out) {
     IOLock *lock = __atomic_load_n(&snapshotLock, __ATOMIC_ACQUIRE);
     *out = {};
     out->gaugeAgeMs = UINT32_MAX;
@@ -188,14 +188,14 @@ extern "C" void erhai_power_pump_sync(const PumpStatus *status, bool recheck, Pu
         out->gaugeAgeMs = now - pumpLink.gaugeAt < UINT32_MAX ? uint32_t(now - pumpLink.gaugeAt) : UINT32_MAX;
     IOLockUnlock(lock);
 }
-extern "C" void erhai_power_pump_power(const PumpPower *power) {
+extern "C" void zhiyu_power_pump_power(const PumpPower *power) {
     IOLock *lock = __atomic_load_n(&snapshotLock, __ATOMIC_ACQUIRE);
     if (!lock) return;
     IOLockLock(lock);
     pumpLink.power = *power;
     IOLockUnlock(lock);
 }
-extern "C" uint32_t erhai_power_pen_hboost_request(uint8_t code) {
+extern "C" uint32_t zhiyu_power_pen_hboost_request(uint8_t code) {
     IOLock *lock = __atomic_load_n(&snapshotLock, __ATOMIC_ACQUIRE);
     if (!lock) return 0;
     IOLockLock(lock);
@@ -204,7 +204,7 @@ extern "C" uint32_t erhai_power_pen_hboost_request(uint8_t code) {
     IOLockUnlock(lock);
     return seq;
 }
-extern "C" void erhai_power_pen_hboost_state(PenHboostState *out) {
+extern "C" void zhiyu_power_pen_hboost_state(PenHboostState *out) {
     IOLock *lock = __atomic_load_n(&snapshotLock, __ATOMIC_ACQUIRE);
     *out = {};
     if (!lock) return;
@@ -269,11 +269,11 @@ static void reset(uint32_t epoch, uint32_t pd, bool ready) {
     session.model = model;
     relinkAt = 0;
     session.epoch = epoch; session.pd = pd; session.ready = ready;
-    erhai_battery_init(&session.battery);
+    zhiyu_battery_init(&session.battery);
     sm8750_contract_init(&session.contract);
     sm8750_contract_allow_firmware_pdos(&session.contract, 1);
     sm8750_contract_link(&session.contract, ready);
-    session.contract.connector = ERHAI_UCSI_CONNECTOR;
+    session.contract.connector = ZHIYU_UCSI_CONNECTOR;
     session.port.enable = ready && portEvents;
     ++observationGeneration;
     session.subscribe = ready; session.firstQuery = true;
@@ -434,17 +434,17 @@ static void dispatch(const Frame &f, uint64_t now) {
         if (change == 2 && c.valid && !(c.features & 16u) && c.pdos)
             c.pdo_origin = SM8750_CONTRACT_PDO_FIRMWARE;
         if (change == 2 || change < 0) connector(now);
-    } else if (pbat_le32(f.bytes+8) == ERHAI_READ_PDOS) {
+    } else if (pbat_le32(f.bytes+8) == ZHIYU_READ_PDOS) {
         if (session.readingPdos) {
             session.readingPdos = false;
             if (c.stage == Sm8750ContractVerify && !c.wire)
-                c.stage_pdos = erhai_source_pdos(f.bytes, f.size, c.stage_pdo);
+                c.stage_pdos = zhiyu_source_pdos(f.bytes, f.size, c.stage_pdo);
         }
     } else {
         PbmState &b = session.battery;
         uint32_t responses = b.responses;
         const unsigned asked = b.in_flight ? b.cursor : PbmFields;
-        int result = erhai_battery_receive(&b, f.bytes, f.size);
+        int result = zhiyu_battery_receive(&b, f.bytes, f.size);
         if (asked < PbmFields && (result == PbmAnswer || result == PbmCycleDone) && pagani_bm_has(&b, asked))
             session.readAt[asked] = now;
         if (result == PbmEnabled) session.awaitingSubscription = false;
@@ -565,7 +565,7 @@ static void keepAwake(bool want) {
     IOPMrootDomain *root = IOService::getPMRootDomain();
     if (!root || want == (awake != 0)) return;
     if (want) awake = root->createPMAssertion(kIOPMDriverAssertionCPUBit, kIOPMDriverAssertionLevelOn,
-                                              runtime.service, "org.erhai.driver.ErhaiPower.charging");
+                                              runtime.service, "org.zhiyu.driver.Power.charging");
     else { root->releasePMAssertion(awake); awake = 0; }
 }
 
@@ -652,7 +652,7 @@ static void pump(uint64_t now) {
         }
         if (now >= relinkAt) {
             sm8750_contract_link(&c, true);
-            c.connector = ERHAI_UCSI_CONNECTOR;
+            c.connector = ZHIYU_UCSI_CONNECTOR;
             ++relinks; relinkAt = 0;
         }
     } else if (sm8750_contract_status_fresh(&c, now)) relinkMs = 0;
@@ -671,7 +671,7 @@ static void pump(uint64_t now) {
     if (!verify) s.attemptedPdos = false;
     if (verify && !s.attemptedPdos && !pagani_bm_busy(&b)) {
         pbat_put32(bytes, PBM_OWNER); pbat_put32(bytes+4, PBM_TYPE_REQUEST);
-        pbat_put32(bytes+8, ERHAI_READ_PDOS); pbat_put32(bytes+12, 512);
+        pbat_put32(bytes+8, ZHIYU_READ_PDOS); pbat_put32(bytes+12, 512);
         s.attemptedPdos = true;
         if (!sm8750_adsp_send(runtime.channel, bytes, 16)) {
             s.readingPdos = true; s.deadline = now + 1000;
@@ -807,7 +807,7 @@ static void worker(void *, wait_result_t) {
             observation = sm8750_usbc_observe(&session.contract, true, ready, now);
             observation.generation = observationGeneration;
             observationPD = session.pd;
-            erhaipower::UsbcWakeKey key = {
+            zhiyupower::UsbcWakeKey key = {
                 observation.ready != 0,
                 observation.valid != 0,
                 session.pd,
@@ -862,7 +862,7 @@ static void worker(void *, wait_result_t) {
                 if (c.reset_ms) c.reset_ms += slept;
                 if (ready && c.quarantined) {
                     sm8750_contract_link(&c, true);
-                    c.connector = ERHAI_UCSI_CONNECTOR;
+                    c.connector = ZHIYU_UCSI_CONNECTOR;
                 }
                 session.refresh = 0;
                 session.slowRefresh = 0;
@@ -879,16 +879,16 @@ static bool start(IOService *service) {
     runtime.lock = IOLockAlloc();
     if (!runtime.lock) return false;
     uint32_t events = 1;
-    PE_parse_boot_argn("erhai-port-events", &events, sizeof(events));
+    PE_parse_boot_argn("zhiyu-port-events", &events, sizeof(events));
     portEvents = events != 0;
     unsigned bootLimit = 0;
-    PE_parse_boot_argn("erhai-charge-limit", &bootLimit, sizeof(bootLimit));
+    PE_parse_boot_argn("zhiyu-charge-limit", &bootLimit, sizeof(bootLimit));
     chargeState = packSmcChargeState(validSmcChargeLimit(bootLimit) ? bootLimit : 0, 0);
     runtime.service = service;
-    session.model.fixedMv = ERHAI_FIXED_PD_MV;
-    session.model.maxInputUA = ERHAI_PD_INPUT_MAX_UA;
-    session.model.pumpSourceUA = ERHAI_PUMP_SOURCE_5V_UA;
-    session.model.otgBoostMa = ERHAI_OTG_BOOST_MA;
+    session.model.fixedMv = ZHIYU_FIXED_PD_MV;
+    session.model.maxInputUA = ZHIYU_PD_INPUT_MAX_UA;
+    session.model.pumpSourceUA = ZHIYU_PUMP_SOURCE_5V_UA;
+    session.model.otgBoostMa = ZHIYU_OTG_BOOST_MA;
     flag("ChargerServiceReady", false); flag("TelemetryValid", false); flag("PMICChannelUp", false);
     thread_t th;
     if (kernel_thread_start(worker, nullptr, &th) != KERN_SUCCESS) {
@@ -896,7 +896,7 @@ static bool start(IOService *service) {
     }
     thread_deallocate(th);
     static const Sm8750AdspClient client = {link, receive};
-    Sm8750AdspChannel *ch = sm8750_adsp_channel(ERHAI_PMIC_CHANNEL, 1024, 8, 0, &client, nullptr);
+    Sm8750AdspChannel *ch = sm8750_adsp_channel(ZHIYU_PMIC_CHANNEL, 1024, 8, 0, &client, nullptr);
     if (ch) service->retain();
     IOLockLock(runtime.lock);
     runtime.channel = ch; runtime.registered = true;
@@ -908,49 +908,49 @@ static bool start(IOService *service) {
     wakePen();    // a pen charger that attached before this start reads readiness now
     usbcWake.notify();
     service->registerService();
-    if (!erhai_smc_start(service))
-        IOLog("ErhaiPower: AppleSMC endpoint not published; the Settings charge limit stays inactive\n");
+    if (!zhiyu_smc_start(service))
+        IOLog("ZhiyuPower: AppleSMC endpoint not published; the Settings charge limit stays inactive\n");
     return true;
 }
 }
 
-extern "C" uint64_t erhai_power_charge_state(void) {
-    return __atomic_load_n(&erhaipower::chargeState, __ATOMIC_RELAXED);
+extern "C" uint64_t zhiyu_power_charge_state(void) {
+    return __atomic_load_n(&zhiyupower::chargeState, __ATOMIC_RELAXED);
 }
 
-extern "C" bool erhai_power_set_smc_charge_limit(unsigned percent, uint8_t flags) {
-    return erhaipower::setSmcChargeLimit(percent, flags);
+extern "C" bool zhiyu_power_set_smc_charge_limit(unsigned percent, uint8_t flags) {
+    return zhiyupower::setSmcChargeLimit(percent, flags);
 }
 
-class ErhaiPower : public IOService {
-    OSDeclareDefaultStructors(ErhaiPower)
+class ZhiyuPower : public IOService {
+    OSDeclareDefaultStructors(ZhiyuPower)
 public:
     void stop(IOService *provider) override {
         // The worker returns to 5 V and drops its sleep assertion on its next decision.
-        __atomic_store_n(&erhaipower::pdStop, true, __ATOMIC_RELAXED);
+        __atomic_store_n(&zhiyupower::pdStop, true, __ATOMIC_RELAXED);
         IOService::stop(provider);
     }
     IOReturn setProperties(OSObject *properties) override {
         OSDictionary *dict = OSDynamicCast(OSDictionary, properties);
         if (!dict) return kIOReturnBadArgument;
-        OSObject *limitObj = dict->getObject("erhai-charge-limit");
-        OSObject *suspendObj = dict->getObject("erhai-input-suspend");
+        OSObject *limitObj = dict->getObject("zhiyu-charge-limit");
+        OSObject *suspendObj = dict->getObject("zhiyu-input-suspend");
         OSNumber *limit = OSDynamicCast(OSNumber, limitObj), *suspend = OSDynamicCast(OSNumber, suspendObj);
-        erhaipower::ControlRequest r;
+        zhiyupower::ControlRequest r;
         r.limit = limitObj; r.limitNumber = limit; r.limitValue = limit ? limit->unsigned64BitValue() : 0;
         r.suspend = suspendObj; r.suspendNumber = suspend; r.suspendValue = suspend ? suspend->unsigned64BitValue() : 0;
-        switch (erhaipower::judgeControls(r, callerPrivilege(current_task()))) {
-        case erhaipower::ControlAnswer::NotPrivileged: return kIOReturnNotPrivileged;
-        case erhaipower::ControlAnswer::BadArgument: return kIOReturnBadArgument;
-        case erhaipower::ControlAnswer::Apply: break;
+        switch (zhiyupower::judgeControls(r, callerPrivilege(current_task()))) {
+        case zhiyupower::ControlAnswer::NotPrivileged: return kIOReturnNotPrivileged;
+        case zhiyupower::ControlAnswer::BadArgument: return kIOReturnBadArgument;
+        case zhiyupower::ControlAnswer::Apply: break;
         }
-        if (r.suspend) __atomic_store_n(&erhaipower::inputSuspend, r.suspendValue != 0, __ATOMIC_RELAXED);
-        if (r.limit) erhaipower::storeChargeLimit(unsigned(r.limitValue));
-        erhaipower::wakeWorker();
+        if (r.suspend) __atomic_store_n(&zhiyupower::inputSuspend, r.suspendValue != 0, __ATOMIC_RELAXED);
+        if (r.limit) zhiyupower::storeChargeLimit(unsigned(r.limitValue));
+        zhiyupower::wakeWorker();
         return kIOReturnSuccess;
     }
     bool start(IOService *provider) override {
-        return IOService::start(provider) && erhaipower::start(this);
+        return IOService::start(provider) && zhiyupower::start(this);
     }
 };
-OSDefineMetaClassAndStructors(ErhaiPower, IOService)
+OSDefineMetaClassAndStructors(ZhiyuPower, IOService)

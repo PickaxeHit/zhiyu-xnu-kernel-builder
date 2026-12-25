@@ -202,7 +202,7 @@ static void test_rotate(void)
     start(&ignore);
     par_cover(&a, PAR_COVER_ATTACHED, 500);
     turn(PS_EDGE_LEFT, 1000, 90);
-    // no ErhaiKeyboard: detached by default; or attached when configured so (then 0 is forced from the start)
+    // no ZhiyuKeyboard: detached by default; or attached when configured so (then 0 is forced from the start)
     par_init(&a, &c);
     par_observed(&a, 0, 0);
     par_edge(&a, PS_EDGE_RIGHT, 0);

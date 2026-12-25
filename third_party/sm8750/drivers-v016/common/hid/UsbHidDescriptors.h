@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// The two HID devices ErhaiKeyboard publishes (erhai-keyboard=2), one ErhaiKeyboardHID (one IOHIDDevice) per kind:
+// The two HID devices ZhiyuKeyboard publishes (zhiyu-keyboard=2), one ZhiyuKeyboardHID (one IOHIDDevice) per kind:
 //   keyboard  the cover's keyboard (report 5, sent as the controller sends it: modifiers, a reserved byte, six usages 0..0xff; the
 //             Num/Caps/Scroll/Compose/Kana LEDs as output report 5, of which Caps Lock goes to the controller) and its consumer keys
 //             (report 6: one 16-bit usage 0..0x3ff, the first three bytes of the controller's 5-byte report)
@@ -18,8 +18,8 @@
 
 namespace sm8750_hid {
 
-// Vendor 0x1AF4 is ErhaiButtons's (that of the IOHIDDevice class ErhaiKeyboardHID shares with it, UPSTREAM); the product 'PK' is
-// ErhaiKeyboard's own, shared by both devices. tooling/k27/kext/ErhaiKeyboard.json's codeless
+// Vendor 0x1AF4 is ZhiyuButtons's (that of the IOHIDDevice class ZhiyuKeyboardHID shares with it, UPSTREAM); the product 'PK' is
+// ZhiyuKeyboard's own, shared by both devices. tooling/k27/kext/ZhiyuKeyboard.json's codeless
 // IOHIDEventDriver personality matches the pair.
 constexpr uint32_t kVendorId = 0x1af4, kProductId = 0x504b;
 
@@ -171,9 +171,9 @@ struct DeviceInfo {
   unsigned descriptorBytes;
 };
 constexpr DeviceInfo kDevices[] = {
-  {"Erhai Keyboard Cover", 0x01, 0x06, kKeyboardDescriptor, sizeof kKeyboardDescriptor},    // Kind::keyboard
-  {"Erhai Keyboard Touchpad", 0x01, 0x02, kPointerDescriptor, sizeof kPointerDescriptor},   // Kind::pointer (Sm8750Dwc3's)
-  {"Erhai Keyboard Touchpad", 0x01, 0x02, kTouchpadDefault.bytes, kTouchpadDefault.length},  // Kind::touchpad (ErhaiKeyboard's)
+  {"Zhiyu Keyboard Cover", 0x01, 0x06, kKeyboardDescriptor, sizeof kKeyboardDescriptor},    // Kind::keyboard
+  {"Zhiyu Keyboard Touchpad", 0x01, 0x02, kPointerDescriptor, sizeof kPointerDescriptor},   // Kind::pointer (Sm8750Dwc3's)
+  {"Zhiyu Keyboard Touchpad", 0x01, 0x02, kTouchpadDefault.bytes, kTouchpadDefault.length},  // Kind::touchpad (ZhiyuKeyboard's)
 };
 inline const DeviceInfo &deviceInfo(Kind kind) { return kDevices[unsigned(kind)]; }
 

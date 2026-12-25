@@ -2,7 +2,7 @@
 // Host test of Sm8750Policy's state machine (Policy.h): every combination of cover x power source x display x Low Power Mode x
 // system sleep (absent, on without the cover-open wake, on with it) against the rules; then the sequences IOPMrootDomain,
 // Sm8750Thermal and Sm8750Gpu are sent (start, close and open on battery and on power, plugging and unplugging with the cover
-// closed, a boot with the cover closed, the ErhaiKeyboard conflict, the power key, gpio95 with its hold-off, Low Power Mode on and
+// closed, a boot with the cover closed, the ZhiyuKeyboard conflict, the power key, gpio95 with its hold-off, Low Power Mode on and
 // off, Sm8750Thermal's passive trip around the shared GPU ceiling, Sm8750Gpu's own slot for us (client 1: no arbitration), a missing
 // Sm8750Thermal call), the display's messages in place of the 5 s tick (and its fallback), the profile Sm8750Thermal is left
 // with, and machdep.sm8750_sleep's parse and its read resolved (EPERM: the boot arguments; ENOENT: absent).
@@ -229,7 +229,7 @@ static void noSleep()
 
 static void lidOff()
 {
-  // sm8750-policy-lid=0, the ErhaiKeyboard conflict, no hall: IOPMrootDomain is never told about the cover or the adaptor.
+  // sm8750-policy-lid=0, the ZhiyuKeyboard conflict, no hall: IOPMrootDomain is never told about the cover or the adaptor.
   for (int which = 0; which < 3; ++which) {
     Config c = actLid();
     if (which == 0) c.lid = false;
@@ -243,7 +243,7 @@ static void lidOff()
     in.power = Power::external;
     CHECK(run(e, in).find("root:") == std::string::npos);
   }
-  // The hall appears later (ErhaiKeyboard published after Sm8750Policy): from then on.
+  // The hall appears later (ZhiyuKeyboard published after Sm8750Policy): from then on.
   Engine e(actLid());
   Inputs in = base();
   in.lid = Lid::unknown;

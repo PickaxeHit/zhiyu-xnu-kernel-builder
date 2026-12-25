@@ -4,13 +4,13 @@
 // their order by power are in one table (Supply::byPower); a path that fails
 // drops to the next one. The values follow the fixed-PDO, QC, PPS and serial
 // (SUPERVOOC) paths of qcom_battmgr.c (pd_update, pd_stop, serial_buck,
-// serial_icl, retry_routes) and erhai_pps.c (pps_revert) at
+// serial_icl, retry_routes) and zhiyu_pps.c (pps_revert) at
 // yzddmr6/linux-sm8750@923afcd8b90b.
 #pragma once
 #include "ChargeFacts.h"
 #include "ChargeLevers.h"
 
-namespace erhaipower {
+namespace zhiyupower {
 // qcom_battmgr_retry_slot: a route's retries from stable raised power, in
 // slots after the input became stable (30, 120, 480 s); without a quota for
 // a route that delivered during this attachment.
@@ -92,7 +92,7 @@ struct PumpRoute {
     uint64_t detectedAt = 0;
     bool guessTried = false;          // the one try at a guessed source was made
     bool brickIdTried = false;        // a BrickID probe owns one try until there is a PHY answer
-    // PPS (erhai_pps.c). No hold-off at 5 V: a session that fails hands the
+    // PPS (zhiyu_pps.c). No hold-off at 5 V: a session that fails hands the
     // input to the fixed contract, and PPS comes back from it in its retry
     // slots; without a fixed contract it is tried again at once.
     struct {

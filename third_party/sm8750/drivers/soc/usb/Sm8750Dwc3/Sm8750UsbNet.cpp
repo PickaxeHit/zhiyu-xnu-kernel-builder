@@ -127,7 +127,7 @@ public:
   IOReturn setMulticastMode(bool) override { return kIOReturnSuccess; }
   IOReturn setMulticastList(IOEthernetAddress *, UInt32) override { return kIOReturnSuccess; }
   const OSString *newVendorString() const override { return OSString::withCString("UniXNU"); }
-  const OSString *newModelString() const override { return OSString::withCString("erhai USB network (CDC-NCM)"); }
+  const OSString *newModelString() const override { return OSString::withCString("zhiyu USB network (CDC-NCM)"); }
 
   void applyLink(bool up, uint32_t bps)
   {
@@ -360,7 +360,7 @@ void netThread(void *arg, wait_result_t)
       for (unsigned i = 0; i < 3; ++i) last[i] = sum[i];
       char line[512];
       counts(line, sizeof line);
-      erhai_log::logLine("Sm8750Dwc3: net: ", line);
+      zhiyu_log::logLine("Sm8750Dwc3: net: ", line);
     }
   }
 }

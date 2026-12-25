@@ -5,7 +5,7 @@
  *   - cdsp@9d200000, 25 MiB, no-map, in the live DT's reserved-memory (docs/hyp-evidence/memory-map-running-dt.txt);
  *   - its only user is the compute DSP's loader, remoteproc@32300000 (qcom,sm8750-cdsp-pas), which is status = "disabled" on piano:
  *     Ubuntu never started the CDSP, natively nothing does, and nothing in this repository maps the range;
- *   - the board UEFI keeps it inside PIL_Reserved (MemoryMapLib.c in firmware/erhai/uefi-erhai.patch), so neither UEFI nor DarwinBoot
+ *   - the board UEFI keeps it inside PIL_Reserved (MemoryMapLib.c in firmware/zhiyu/uefi-zhiyu.patch), so neither UEFI nor DarwinBoot
  *     allocates there; its neighbour cvp@9cb00000 (the same kind of carveout) is the native console mailbox, written from XNU.
  * Whether the DSP's accesses through the bypassed stream reach it is shown by the first attach (sensors.md §8, S2).
  * One owner: this header. A driver uses only its own slice and changes the split only here. */

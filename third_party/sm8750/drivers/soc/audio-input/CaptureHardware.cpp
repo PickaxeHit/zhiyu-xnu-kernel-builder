@@ -7,9 +7,9 @@
 #include "ZhiyuMicBoard.h"
 #include "Sm8750SpmiObserver.h"
 
-extern "C" int erhai_adsp_vrm_enable(const char *resource, uint32_t millivolts);
+extern "C" int zhiyu_adsp_vrm_enable(const char *resource, uint32_t millivolts);
 
-namespace erhai {
+namespace zhiyu {
 namespace {
 SoundWire txBus,rxBus;
 Mmio lpi,resetPin,txMacro,rxMacro,vaMacro;
@@ -179,7 +179,7 @@ int captureHardwareOn(void *owner) {
         unsigned votes = 0;
         int rc = 0;
         for (unsigned i = 0; !rc && i < sizeof(micboard::supply_names) / sizeof(*micboard::supply_names); ++i) {
-            rc = erhai_adsp_vrm_enable(micboard::supply_names[i], micboard::supply_mv[i]);
+            rc = zhiyu_adsp_vrm_enable(micboard::supply_names[i], micboard::supply_mv[i]);
             if (!rc) votes |= 1u << i;
         }
         s->setProperty("CaptureSupplyVotes", votes, 32);

@@ -4,7 +4,7 @@
 // finds it armed), or our host mode while the partner is a peripheral. Portable, no I/O.
 #pragma once
 #include "Ucsi.h"
-#include "../../../power/UsbcWake.h"   // ErhaiPower's USB-C presence word
+#include "../../../power/UsbcWake.h"   // ZhiyuPower's USB-C presence word
 
 namespace sm8750usbhost {
 
@@ -58,7 +58,7 @@ struct PortSession {
   bool detach(const uint32_t *presence)
   {
     if (!presence) return false;
-    const uint32_t n = erhaipower::UsbcPresence::detaches(*presence);
+    const uint32_t n = zhiyupower::UsbcPresence::detaches(*presence);
     const bool changed = counted && n != detaches;
     counted = true;
     detaches = n;

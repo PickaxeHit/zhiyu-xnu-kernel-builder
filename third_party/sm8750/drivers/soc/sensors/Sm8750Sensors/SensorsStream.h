@@ -79,8 +79,8 @@ typedef struct {
     int light_consumer;                  /* the ALS HID service has an open client (sm8750-sensors-als) */
     int accel_consumer;                  /* the edge is read (sm8750-sensors-rotate, sm8750-rotated) */
     int display;                         /* NativeGopDisplay's sm8750-display-power: 1 on, 0 off, -1 unknown (counts as on) */
-    int lid;                             /* ErhaiKeyboard's erhai-keyboard-hall: 1 open, 0 closed, -1 unknown (counts as open) */
-    int attached;                        /* ErhaiKeyboard's erhai-keyboard-attached: 1 attached, anything else detached */
+    int lid;                             /* ZhiyuKeyboard's zhiyu-keyboard-hall: 1 open, 0 closed, -1 unknown (counts as open) */
+    int attached;                        /* ZhiyuKeyboard's zhiyu-keyboard-attached: 1 attached, anything else detached */
     int accel_with_cover;                /* explicit bench acquisition only; the glue requires a forced consumer */
 } SsConditions;
 

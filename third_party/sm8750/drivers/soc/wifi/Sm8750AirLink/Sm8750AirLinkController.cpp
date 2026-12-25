@@ -20,7 +20,7 @@
 
 namespace {
 
-constexpr const char kBundleId[] = "org.erhai.driver.Sm8750AirLink";
+constexpr const char kBundleId[] = "org.zhiyu.driver.Sm8750AirLink";
 
 // Binary-verified 26C62 corecapture option layouts.
 struct PipeOptions {
@@ -153,7 +153,7 @@ IOService *Sm8750AirLinkController::probe(IOService *provider, SInt32 *score)
 
 bool Sm8750AirLinkController::startFailed(const char *stage)
 {
-  erhai_log::logf("Sm8750AirLinkController: ", "start failed: %s", stage);
+  zhiyu_log::logf("Sm8750AirLinkController: ", "start failed: %s", stage);
   setProperty("Sm8750AirLinkState", stage);
   if (createWake_) {
     if (createWakeAdded_ && getWorkLoop()) getWorkLoop()->removeEventSource(createWake_);
@@ -255,7 +255,7 @@ bool Sm8750AirLinkController::start(IOService *provider)
   // CoreWiFi / airportd keep en0 exclusively on Sm8750Wifi80211.
   setProperty("Sm8750AirLinkState", "ready");
   registerService();
-  erhai_log::logf("Sm8750AirLinkController: ", "started and registered VIRTUAL_IF_CREATE handoff");
+  zhiyu_log::logf("Sm8750AirLinkController: ", "started and registered VIRTUAL_IF_CREATE handoff");
   return true;
 }
 
@@ -356,7 +356,7 @@ bool Sm8750AirLinkController::startReporting()
       opts.fileCount = 2u;
     }
     strlcpy(opts.filename, kNames[i], sizeof(opts.filename));
-    strlcpy(opts.channel, "Erhai", sizeof(opts.channel));
+    strlcpy(opts.channel, "Zhiyu", sizeof(opts.channel));
     strlcpy(opts.directory, "WiFi", sizeof(opts.directory));
     pipes_[i] = applePipe(this, kBundleId, kNames[i], &opts);
     if (!pipes_[i] || !pipes_[i]->metaCast("CCPipe")) return false;
@@ -467,7 +467,7 @@ void Sm8750AirLinkController::onCreateWake(OSObject *owner, IOInterruptEventSour
     // setMacAddress() keeps IOSkywalkEthernetInterface's hardware address synchronized too.
     const IOReturn macRc = self->awdlInterface_->setMacAddress(addr);
     if (macRc != kIOReturnSuccess) {
-      erhai_log::logf("Sm8750AirLinkController: ", "setMacAddress failed (%#x)", static_cast<unsigned>(macRc));
+      zhiyu_log::logf("Sm8750AirLinkController: ", "setMacAddress failed (%#x)", static_cast<unsigned>(macRc));
     }
     return;
   }

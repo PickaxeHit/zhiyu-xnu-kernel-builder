@@ -47,7 +47,7 @@ struct ReservedRanges {
         return false;
     }
 
-    static constexpr ReservedRanges erhaiDefault()
+    static constexpr ReservedRanges zhiyuDefault()
     {
         return {{{36, 4}, {74, 1}, {}, {}, {}, {}, {}, {}}, 2};
     }
@@ -101,7 +101,7 @@ inline ReservedRanges loadDtReservedRanges()
         entry->release();
         if (ok) return parsed;
     }
-    return ReservedRanges::erhaiDefault();
+    return ReservedRanges::zhiyuDefault();
 }
 
 inline const ReservedRanges &activeReservedRanges()
@@ -125,7 +125,7 @@ inline bool isReservedGpio(unsigned gpio)
 #ifdef KERNEL
     return activeReservedRanges().contains(gpio);
 #else
-    return ReservedRanges::erhaiDefault().contains(gpio);
+    return ReservedRanges::zhiyuDefault().contains(gpio);
 #endif
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "Sm8750Dwc3",
-  "bundle": "org.erhai.driver.Sm8750Dwc3",
+  "bundle": "org.zhiyu.driver.Sm8750Dwc3",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/Sm8750Dwc3/objects.json",
   "start": "_native_kext_start",
@@ -14,12 +14,12 @@
     "com.apple.kpi.mach": "18.0.0",
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
-    "org.erhai.driver.Sm8750Gpu": "1.0.0",
-    "org.erhai.driver.ARMPlatformStandIn": "1.0.0"
+    "org.zhiyu.driver.Sm8750Gpu": "1.0.0",
+    "org.zhiyu.driver.ARMPlatformStandIn": "1.0.0"
   },
   "personalities": {
     "Sm8750Dwc3": {
-      "CFBundleIdentifier": "org.erhai.driver.Sm8750Dwc3",
+      "CFBundleIdentifier": "org.zhiyu.driver.Sm8750Dwc3",
       "IOClass": "Sm8750Dwc3",
       "IOProviderClass": "IOPlatformExpertDevice",
       "IOProbeScore": 100,

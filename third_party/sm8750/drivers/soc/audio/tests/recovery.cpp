@@ -9,7 +9,7 @@
 #define CHECK(x) do { if(!(x)) { std::fprintf(stderr,"%s:%d: %s\n",__FILE__,__LINE__,#x); std::exit(1); } } while(0)
 
 namespace {
-using namespace erhai;
+using namespace zhiyu;
 
 // A DSP that answers each command with `status`, except the commands listed in `silent` (never answered).
 struct Dsp {

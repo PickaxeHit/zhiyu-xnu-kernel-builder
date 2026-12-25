@@ -2,7 +2,7 @@
 /* Copyright (c) 2026, Leo Zhang. All rights reserved. */
 /* The sensor pack on the ESP (docs/drivers/sensors.md section 5): found by its path on the FAT volume, read whole into memory and
  * checked (header, table, names, every file inside the pack) before the file service may attach, so that no DSP file call ever waits
- * for UFS. The ESP is only read. Portable C over FatVolume.h; host-tested against an mtools FAT32 image (tests/erhai_board.c). */
+ * for UFS. The ESP is only read. Portable C over FatVolume.h; host-tested against an mtools FAT32 image (tests/zhiyu_board.c). */
 #ifndef SENSORS_LOAD_H
 #define SENSORS_LOAD_H
 #include <stdint.h>
@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#include "ErhaiSensorsBoard.h"
+#include "ZhiyuSensorsBoard.h"
 #define SL_MAX_BYTES (4u << 20)              /* a pack is a few hundred KiB; more is refused */
 enum {SL_OK = 0, SL_NOT_FAT = 1, SL_NOT_FOUND = 2, SL_TOO_BIG = 3, SL_READ = 4, SL_INVALID = 5};
 

@@ -34,7 +34,7 @@ def main():
         "// SPDX-License-Identifier: BSD-2-Clause-Patent",
         "#pragma once",
         "#include <stdint.h>",
-        "namespace erhaiusb {",
+        "namespace zhiyuusb {",
         f"constexpr char muxName[] = {json.dumps(mux['sbu_mux'])};",
         f"constexpr unsigned muxBus = {mux['sbu_i2c_bus']};",
         f"constexpr unsigned muxAddress = {mux['sbu_i2c_address']:#x};",

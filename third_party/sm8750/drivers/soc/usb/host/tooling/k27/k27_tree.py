@@ -1,5 +1,5 @@
 """The k27 tree for the Python tools: tooling/k27/k27-tree.sh's rule (SM8750_K27_TREE from the environment, else the line
-SM8750_K27_TREE=/path in ~/.config/erhai/env; no committed file names it). The tree is the local XNU 27.0.1 kernel tree
+SM8750_K27_TREE=/path in ~/.config/zhiyu/env; no committed file names it). The tree is the local XNU 27.0.1 kernel tree
 (xnu-12377 + the baseline series 0001-0052) that patches/k27 applies to; the native build only reads it.
 
     from k27_tree import k27_tree      (a script in tooling/k27; others put tooling/k27 on sys.path first)
@@ -11,14 +11,14 @@ import sys
 from pathlib import Path
 
 HOW = ('the k27 tree (xnu-12377 + the baseline series 0001-0052, XNU 27.0.1) the native build reads: set it in the '
-       'environment or as SM8750_K27_TREE=/path in ~/.config/erhai/env (docs/bringup-debugging.md §4)')
+       'environment or as SM8750_K27_TREE=/path in ~/.config/zhiyu/env (docs/bringup-debugging.md §4)')
 
 
 def configured():
-    """SM8750_K27_TREE as configured (environment first, then ~/.config/erhai/env), or None."""
+    """SM8750_K27_TREE as configured (environment first, then ~/.config/zhiyu/env), or None."""
     value = os.environ.get('SM8750_K27_TREE')
     if not value:
-        env = Path.home() / '.config/erhai/env'
+        env = Path.home() / '.config/zhiyu/env'
         if env.is_file():
             for line in env.read_text().splitlines():
                 line = line.strip().removeprefix('export ').strip()

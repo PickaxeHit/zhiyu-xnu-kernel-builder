@@ -8,17 +8,17 @@
 #include <kern/thread_call.h>
 #include "AudioPcm.h"
 
-extern "C" int erhai_audio_devices_attach_mask(const Sm8750PcmTransport *, unsigned);
-class ErhaiAudioOutput : public IOService {
-    OSDeclareDefaultStructors(ErhaiAudioOutput)
+extern "C" int zhiyu_audio_devices_attach_mask(const Sm8750PcmTransport *, unsigned);
+class ZhiyuAudioOutput : public IOService {
+    OSDeclareDefaultStructors(ZhiyuAudioOutput)
     IOLock *publishLock;
     thread_call_t publishCall;
     IONotifier *interest;
     static void publishLater(thread_call_param_t target, thread_call_param_t) {
-        static_cast<ErhaiAudioOutput *>(target)->publishReady();
+        static_cast<ZhiyuAudioOutput *>(target)->publishReady();
     }
     static IOReturn changed(void *target, void *, UInt32 type, IOService *, void *, vm_size_t) {
-        auto *self = static_cast<ErhaiAudioOutput *>(target);
+        auto *self = static_cast<ZhiyuAudioOutput *>(target);
         if (type == kIOMessageServicePropertyChange) thread_call_enter(self->publishCall);
         return kIOReturnSuccess;
     }
@@ -32,7 +32,7 @@ class ErhaiAudioOutput : public IOService {
         }
         const Sm8750PcmTransport *transport = mask ? sm8750_pcm_dsp() : nullptr;
         if (transport) {
-            const int devices = erhai_audio_devices_attach_mask(transport, mask);
+            const int devices = zhiyu_audio_devices_attach_mask(transport, mask);
             setProperty("PublishedDirections", devices >= 0 ? unsigned(devices) : 0, 32);
             setProperty("FrontendStage", sm8750_audio_devices_stage(), 32);
         }
@@ -55,4 +55,4 @@ public:
         return true;
     }
 };
-OSDefineMetaClassAndStructors(ErhaiAudioOutput, IOService)
+OSDefineMetaClassAndStructors(ZhiyuAudioOutput, IOService)

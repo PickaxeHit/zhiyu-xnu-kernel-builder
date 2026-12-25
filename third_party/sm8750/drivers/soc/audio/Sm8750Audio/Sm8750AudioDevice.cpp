@@ -86,7 +86,7 @@ static uint32_t selectedTimingMode()
 
 enum : uint32_t {
     Rate = SM8750_AUDIO_RATE,
-    OutputChannels = 2, InputChannels = erhai_frontend::inputChannels, StreamID = 1,
+    OutputChannels = 2, InputChannels = zhiyu_frontend::inputChannels, StreamID = 1,
     TransportBuiltIn = 0x626c746e,                        // 'bltn'
     FormatLinearPCM = 0x6c70636d,                         // 'lpcm'
     FlagsS16 = 0x4 | 0x8,                                 // signed integer, packed (little endian)
@@ -267,7 +267,7 @@ OSDictionary *makeControl(uint32_t id, uint32_t baseClass, uint32_t cls, uint32_
         const auto setNum = [](OSDictionary *dict, const char *key, uint64_t v, unsigned bits) { setNumber(dict, key, v, bits); };
         const bool ok = input
             ? sm8750_audio_level_dictionary<OSDictionary, OSArray>(d, value, setNum, InputChannels)
-            : erhai_output_level_dictionary<OSDictionary, OSArray>(d, value, setNum, OutputChannels);
+            : zhiyu_output_level_dictionary<OSDictionary, OSArray>(d, value, setNum, OutputChannels);
         if (!ok) {
             d->release();
             return nullptr;
@@ -347,7 +347,7 @@ void Sm8750AudioDevice::publish(IORegistryEntry *e) {
         setNumber(e, "sm8750-audio-input-gain-q15", masterMute ? 0 : sm8750_audio_input_q15(volumePercent));
         e->setProperty("sm8750-audio-input-zero", "raw0=silence;finite-db-floor=-36;raw1-100=db-linear");
     } else {
-        setNumber(e, "sm8750-audio-output-gain-q15", masterMute ? 0 : erhai_output_volume_q15(int(volumePercent)));
+        setNumber(e, "sm8750-audio-output-gain-q15", masterMute ? 0 : zhiyu_output_volume_q15(int(volumePercent)));
         e->setProperty("sm8750-audio-output-zero", "raw0=silence;finite-db-floor=-60;raw1-100=db-linear");
     }
 }
@@ -359,7 +359,7 @@ OSArray *Sm8750AudioDevice::controls() const {
     OSDictionary *mute = makeControl(ControlMute, MuteBaseClass, MuteClass, masterMute ? 1 : 0, true, isInput);
     if (level) { a->setObject(level); level->release(); }
     if (mute) { a->setObject(mute); mute->release(); }
-    erhai_audio_add_data_source<OSDictionary, OSNumber, OSString>(a, ControlDataSource, isInput, kOSBooleanTrue,
+    zhiyu_audio_add_data_source<OSDictionary, OSNumber, OSString>(a, ControlDataSource, isInput, kOSBooleanTrue,
         [](OSDictionary *d, const char *key, uint32_t v) { return setNumber(d, key, v); });
     return a;
 }
@@ -832,9 +832,9 @@ static bool publishDevice(IOService *resources, bool input, const char *uid, con
 
 extern "C" int sm8750_audio_devices_stage(void) { return gStage; }
 
-// Called serialized by ErhaiAudioOutput, once per direction as its transport becomes ready.
+// Called serialized by ZhiyuAudioOutput, once per direction as its transport becomes ready.
 static unsigned gPublishedDirections;
-extern "C" int erhai_audio_devices_attach_mask(const Sm8750PcmTransport *transport, unsigned mask) {
+extern "C" int zhiyu_audio_devices_attach_mask(const Sm8750PcmTransport *transport, unsigned mask) {
     IOService *resources = IOService::getResourceService();
     if (!resources || !transport || !mask || gStage < 0) return -1;
     if (!gStage) {

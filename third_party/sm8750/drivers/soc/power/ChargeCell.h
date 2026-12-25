@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Origin: yzddmr6/linux-sm8750@923afcd8b90b809a1a2925408b03434fe92df3ce
-// drivers/power/supply/erhai_buck.h, with jiffies replaced by milliseconds.
-// Domestic project 24926 / 24924, oplus-chg-erhai-common.dtsi. Port of
+// drivers/power/supply/zhiyu_buck.h, with jiffies replaced by milliseconds.
+// Domestic project 24926 / 24924, oplus-chg-zhiyu-common.dtsi. Port of
 // oplus_chg_comm.c switch_ffc, ffc_start_work, check_ffc, check_sw_full,
 // check_hw_full and check_rechg (OnePlus cc463675855a). Currents use the
 // charging-positive convention, temperatures are in 0.1 C.
 #pragma once
 #include <stdint.h>
 
-namespace erhaipower {
+namespace zhiyupower {
 // oplus_chg_comm.c VBAT_COLD_WARM_COMP, used by check_allow_set_fv.
 constexpr int cellWarmFvMarginMv = 10;
 // oplus_chg_comm.c COUNT_TIMELIMIT is the 4 s sampling period. A sample is

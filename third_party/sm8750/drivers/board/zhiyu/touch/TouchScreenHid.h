@@ -14,14 +14,14 @@
 //   byte 1: Contact Identifier (0 = empty slot; TouchNative.h uses slot + 1, keeping BackBoard path index < 30)
 //   bytes 2-3: X (LE16, 0..32767)
 //   bytes 4-5: Y (LE16, 0..32767)
-#ifndef ERHAI_TOUCH_SCREEN_HID_H
-#define ERHAI_TOUCH_SCREEN_HID_H
+#ifndef ZHIYU_TOUCH_SCREEN_HID_H
+#define ZHIYU_TOUCH_SCREEN_HID_H
 #include <stdint.h>
 #include "TouchBoard.h"
 
-namespace erhaitouch {
+namespace zhiyutouch {
 
-// Vendor 0x1af4 matches ErhaiTouchHID; product 'TS', location 'ETS\0'.
+// Vendor 0x1af4 matches ZhiyuTouchHID; product 'TS', location 'ETS\0'.
 // Never use Apple's vendor ID or "Apple" manufacturer string, or AppleMultitouchHIDService would claim the service.
 constexpr uint32_t kScreenVendorId = 0x1af4;
 constexpr uint32_t kScreenProductId = 0x5453;
@@ -31,8 +31,8 @@ constexpr unsigned kScreenSlotBytes = 6;
 constexpr unsigned kScreenReportBytes = 1 + kScreenSlots * kScreenSlotBytes;   // 49
 constexpr uint8_t kScreenReportId = 1;
 constexpr int32_t kScreenMax = 32767;
-constexpr int32_t kScreenPhysW = erhaitouchboard::panel_width_tenths_mm;
-constexpr int32_t kScreenPhysH = erhaitouchboard::panel_height_tenths_mm;
+constexpr int32_t kScreenPhysW = zhiyutouchboard::panel_width_tenths_mm;
+constexpr int32_t kScreenPhysH = zhiyutouchboard::panel_height_tenths_mm;
 
 // HID Usage Tables constants (pages 0x01 and 0x0D).
 constexpr uint8_t kPageGenericDesktop = 0x01, kPageDigitizer = 0x0d;
@@ -134,5 +134,5 @@ inline unsigned screenReport(const ScreenSlot slots[kScreenSlots], uint8_t out[k
   return kScreenReportBytes;
 }
 
-}  // namespace erhaitouch
+}  // namespace zhiyutouch
 #endif

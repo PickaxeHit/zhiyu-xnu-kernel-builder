@@ -1100,7 +1100,7 @@ static void testHiDPIValidation()
   surface.length = length;
   q.offset = 4096;  // same buffer and geometry; rows no longer fit its backing
   CHECK(r.f.request(q) == kSm8750DpuFlipSize && sameTarget(before, r.f.current));
-  // 150% HiDPI canvas (4522x3200, stride 18112 = 57,958,400 bytes): refused on 2-pipe, shown on Erhai 4-pipe QSEED4.
+  // 150% HiDPI canvas (4522x3200, stride 18112 = 57,958,400 bytes): refused on 2-pipe, shown on Zhiyu 4-pipe QSEED4.
   FakeSurface hidpi150(0x960000000ull, 3200ull * 18112);
   q = req(&hidpi150, 18112);
   q.width = q.sourceWidth = 4522;
@@ -1206,7 +1206,7 @@ static void testCursorPlane()
     CHECK(r2.f.request(q) == kSm8750DpuFlipOff);
   }
 
-  // 4-LM Erhai topology: DMA4 on LM0+LM1 (left 0..1695), DMA5 on LM2+LM3 (right 1696..3391), stage 6.
+  // 4-LM Zhiyu topology: DMA4 on LM0+LM1 (left 0..1695), DMA5 on LM2+LM3 (right 1696..3391), stage 6.
   Rig r(3);
   r.hw.attachIrq();
   CHECK(r.ready() && r.f.cursorReady);

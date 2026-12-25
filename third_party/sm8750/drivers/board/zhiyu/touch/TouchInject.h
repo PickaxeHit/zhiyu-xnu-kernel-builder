@@ -3,15 +3,15 @@
 // Origin: lenzhang/UniXNU-xiaomipad8pro@ba3f4c833e93e47a319d8a6668f6b2baf06d4311 (package/PianoTouch/TouchInject.h)
 // Adapted for OnePlus Pad 2 Pro (erhai): direct landscape panel contacts (no raw capacitive matrix stage).
 //
-// Development-only keyframe touch injection (gated by boot argument erhai-touch-inject=1, never enabled in
+// Development-only keyframe touch injection (gated by boot argument zhiyu-touch-inject=1, never enabled in
 // production builds). Segments are whitespace-separated "MS:x,y[,area];x,y ..." in landscape panel pixels
 // (0..panelW-1, 0..panelH-1). Area >= 48 flags a palm. Consecutive segments with the same contact count
 // linearly interpolate over MS milliseconds; "MS:" alone holds zero contacts (a lift).
-#ifndef ERHAI_TOUCH_INJECT_H
-#define ERHAI_TOUCH_INJECT_H
+#ifndef ZHIYU_TOUCH_INJECT_H
+#define ZHIYU_TOUCH_INJECT_H
 #include <stdint.h>
 
-namespace erhaitouch {
+namespace zhiyutouch {
 
 constexpr unsigned kInjectMaxSegments = 64;
 constexpr unsigned kInjectMaxContacts = 8;
@@ -119,5 +119,5 @@ inline unsigned injectAt(const InjectScript &sc, uint32_t t, InjectPoint *pts)
   return 0;
 }
 
-}  // namespace erhaitouch
+}  // namespace zhiyutouch
 #endif

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// ErhaiButtons: the three physical keys (power, vol-, vol+), read from the PMICs over SPMI (Buttons.h, SpmiObserver.h) and published
+// ZhiyuButtons: the three physical keys (power, vol-, vol+), read from the PMICs over SPMI (Buttons.h, SpmiObserver.h) and published
 // as a HID Consumer Control (HidReports.h); IOHIDEventDriver turns them into Power / Volume Increment / Volume Decrement.
 // The HID class (provenance: UPSTREAM) is the one IOHIDDevice subclass proven against this kernel collection's vtable. No
 // interrupts: a kernel thread polls read only, every 10 ms while a key is busy and for a second after, every 40 ms otherwise.
 //
-// erhai-buttons=1 publishes the device and polls; 2 also logs every key edge and report.
+// zhiyu-buttons=1 publishes the device and polls; 2 also logs every key edge and report.
 // The power key with Sm8750Policy (PowerKey.h): while a Sm8750Policy service is there, a press still down after 1.5 s is a long press
 // (the HID Power usage down then, up at the release); released before, Sm8750Policy is asked and either takes it or macOS gets the
 // HID Power usage down and up at once. System sleep parks the poll thread between two samples and reads the keys afresh on wake.
@@ -30,18 +30,18 @@
 #include "PowerKey.h"
 #include <Sm8750PowerContract.h>
 
-using namespace erhaibuttons;
+using namespace zhiyubuttons;
 using namespace sm8750spmi;
 
 extern "C" {
 // Post-mortem breadcrumb (also in the console log): the last start stage reached, negative when it failed there.
-volatile int32_t erhai_buttons_stage = 0;
+volatile int32_t zhiyu_buttons_stage = 0;
 }
 
 namespace {
 
 struct Args {
-  uint32_t level;   // erhai-buttons
+  uint32_t level;   // zhiyu-buttons
 };
 Args gArgs;
 
@@ -54,7 +54,7 @@ uint32_t bootArg(const char *name, uint32_t fallback)
 
 void readArgs()
 {
-  gArgs.level = bootArg("erhai-buttons", 0);
+  gArgs.level = bootArg("zhiyu-buttons", 0);
 }
 
 // Explicit ldr/str, as Sm8750Dwc3 does: every store from a general register.
@@ -87,13 +87,13 @@ void note(const char *fmt, ...)
 {
   va_list ap;
   va_start(ap, fmt);
-  erhai_log::vlogf("ErhaiButtons: ", fmt, ap);
+  zhiyu_log::vlogf("ZhiyuButtons: ", fmt, ap);
   va_end(ap);
 }
 
 void stage(int32_t value, const char *what)
 {
-  erhai_buttons_stage = value;
+  zhiyu_buttons_stage = value;
   note("%s %d: %s", value < 0 ? "FAILED at stage" : "stage", value < 0 ? -value : value, what);
 }
 
@@ -117,8 +117,8 @@ const Io gIo = {nullptr, ioRd, ioWr, ioDelay};
 
 // ------------------------------------------------------------------------------------------------------ the HID device
 // An IOHIDDevice subclass (UPSTREAM) with what a device says about itself taken from HidReports.h's DeviceInfo.
-class ErhaiButtonsHID : public IOHIDDevice {
-  OSDeclareDefaultStructors(ErhaiButtonsHID)
+class ZhiyuButtonsHID : public IOHIDDevice {
+  OSDeclareDefaultStructors(ZhiyuButtonsHID)
 
 public:
   Kind fKind = Kind::buttons;
@@ -134,9 +134,9 @@ public:
   OSNumber *newPrimaryUsageNumber() const override { return OSNumber::withNumber(deviceInfo(fKind).usage, 32); }
 };
 
-OSDefineMetaClassAndStructors(ErhaiButtonsHID, IOHIDDevice)
+OSDefineMetaClassAndStructors(ZhiyuButtonsHID, IOHIDDevice)
 
-IOReturn ErhaiButtonsHID::newReportDescriptor(IOMemoryDescriptor **descriptor) const
+IOReturn ZhiyuButtonsHID::newReportDescriptor(IOMemoryDescriptor **descriptor) const
 {
   const DeviceInfo &info = deviceInfo(fKind);
   *descriptor = IOBufferMemoryDescriptor::withBytes(info.descriptor, info.descriptorBytes, kIODirectionNone);
@@ -144,10 +144,10 @@ IOReturn ErhaiButtonsHID::newReportDescriptor(IOMemoryDescriptor **descriptor) c
 }
 
 // ------------------------------------------------------------------------------------------------------------ the service
-class ErhaiButtons : public IOService {
-  OSDeclareDefaultStructors(ErhaiButtons)
+class ZhiyuButtons : public IOService {
+  OSDeclareDefaultStructors(ZhiyuButtons)
 
-  ErhaiButtonsHID *fButtons = nullptr;
+  ZhiyuButtonsHID *fButtons = nullptr;
   IONotifier *fPublished = nullptr;
   int fPonApid = -1, fGpioApid = -1;
   Debounce fFilter;
@@ -180,23 +180,23 @@ public:
   IOReturn setPowerState(unsigned long state, IOService *device) override;
 };
 
-OSDefineMetaClassAndStructors(ErhaiButtons, IOService)
+OSDefineMetaClassAndStructors(ZhiyuButtons, IOService)
 
-IOService *ErhaiButtons::probe(IOService *provider, SInt32 *score)
+IOService *ZhiyuButtons::probe(IOService *provider, SInt32 *score)
 {
   readArgs();
   if (!gArgs.level || !OSDynamicCast(IOPlatformExpertDevice, provider)) return nullptr;
   return IOService::probe(provider, score);
 }
 
-bool ErhaiButtons::start(IOService *provider)
+bool ZhiyuButtons::start(IOService *provider)
 {
   if (!IOService::start(provider)) return false;
-  note("start: erhai-buttons=%u: power, vol-, vol+ over SPMI, polled every %u ms (%u ms while idle), debounce %u ms, read only",
+  note("start: zhiyu-buttons=%u: power, vol-, vol+ over SPMI, polled every %u ms (%u ms while idle), debounce %u ms, read only",
        gArgs.level, kPollMs, kIdlePollMs, kDebounceMs);
-  setProperty("erhai-buttons", gArgs.level, 32);
+  setProperty("zhiyu-buttons", gArgs.level, 32);
   if (!probeKeys() || !publishButtons()) {
-    setProperty("erhai-buttons-stage", uint64_t(uint32_t(erhai_buttons_stage)), 32);
+    setProperty("zhiyu-buttons-stage", uint64_t(uint32_t(zhiyu_buttons_stage)), 32);
     return true;   // stays attached and does nothing more
   }
   stage(5, "poll thread");
@@ -211,7 +211,7 @@ bool ErhaiButtons::start(IOService *provider)
   fRunning = true;
   registerService();
   stage(6, "running: the keys go to macOS as consumer usages Power 0x30, Volume Increment 0xE9, Volume Decrement 0xEA");
-  setProperty("erhai-buttons-stage", uint64_t(uint32_t(erhai_buttons_stage)), 32);
+  setProperty("zhiyu-buttons-stage", uint64_t(uint32_t(zhiyu_buttons_stage)), 32);
   note("power key: held back for Sm8750Policy while its service is there (a press under 1.5 s goes to it on the release, a longer "
        "one to macOS), else reported as it happens; system sleep: the poll thread parks while suspended (power tree joined: %#x)",
        sm8750power::join(this));
@@ -219,7 +219,7 @@ bool ErhaiButtons::start(IOService *provider)
 }
 
 // Stages 1-3: the arbiter, the two key peripherals' APIDs, and their registers once (proof that the reads work).
-bool ErhaiButtons::probeKeys()
+bool ZhiyuButtons::probeKeys()
 {
   stage(1, "map the SPMI arbiter (core 0x0c400000, cnfg 0x0c42d000, obsv 0x0c440000)");
   if (!mapRegion(gCore, kSpmiCore, kSpmiCoreBytes) || !mapRegion(gCnfg, kSpmiCnfg, kSpmiCnfgBytes) ||
@@ -313,10 +313,10 @@ bool ErhaiButtons::probeKeys()
 }
 
 // Stage 4: the buttons' IOHIDDevice under this service: OSTypeAlloc, init, attach, start (UPSTREAM).
-bool ErhaiButtons::publishButtons()
+bool ZhiyuButtons::publishButtons()
 {
   stage(4, "HID device: Consumer Control (Power, Volume Increment, Volume Decrement)");
-  ErhaiButtonsHID *hid = OSTypeAlloc(ErhaiButtonsHID);
+  ZhiyuButtonsHID *hid = OSTypeAlloc(ZhiyuButtonsHID);
   if (hid) hid->fKind = Kind::buttons;
   if (!hid || !hid->init(nullptr)) {
     OSSafeReleaseNULL(hid);
@@ -347,21 +347,21 @@ bool ErhaiButtons::publishButtons()
   return true;
 }
 
-bool ErhaiButtons::eventServicePublished(void *, void *, IOService *service, IONotifier *)
+bool ZhiyuButtons::eventServicePublished(void *, void *, IOService *service, IONotifier *)
 {
   for (IOService *provider = service->getProvider(); provider; provider = provider->getProvider())
-    if (OSDynamicCast(ErhaiButtonsHID, provider)) {
+    if (OSDynamicCast(ZhiyuButtonsHID, provider)) {
       IOService *interface = service->getProvider();
       note("event service %s published on %s of %s: macOS has the keys", service->getMetaClass()->getClassName(),
-           interface ? interface->getMetaClass()->getClassName() : "-", deviceInfo(static_cast<ErhaiButtonsHID *>(provider)->fKind).product);
+           interface ? interface->getMetaClass()->getClassName() : "-", deviceInfo(static_cast<ZhiyuButtonsHID *>(provider)->fKind).product);
       break;
     }
   return true;
 }
 
-void ErhaiButtons::pollThread(void *self, wait_result_t)
+void ZhiyuButtons::pollThread(void *self, wait_result_t)
 {
-  ErhaiButtons *input = static_cast<ErhaiButtons *>(self);
+  ZhiyuButtons *input = static_cast<ZhiyuButtons *>(self);
   note("poll thread running (APIDs %d and %d)", input->fPonApid, input->fGpioApid);
   uint64_t nextDescribe = 15000;
   PollPlan plan(kIdlePollMs);
@@ -394,7 +394,7 @@ void ErhaiButtons::pollThread(void *self, wait_result_t)
   }
 }
 
-void ErhaiButtons::poll()
+void ZhiyuButtons::poll()
 {
   uint8_t pon = 0, gpio = 0;
   uint32_t status = 0;
@@ -438,7 +438,7 @@ void ErhaiButtons::poll()
 
 // Sm8750Policy's service by class (no link dependency): looked up at a power key press until found, then kept (a kext of the
 // collection never unloads). Absent (sm8750-policy=0: it does not probe), the power key is reported as it happens.
-IOService *ErhaiButtons::policy()
+IOService *ZhiyuButtons::policy()
 {
   if (fPolicy) return fPolicy;
   OSDictionary *match = IOService::serviceMatching("Sm8750Policy");
@@ -449,7 +449,7 @@ IOService *ErhaiButtons::policy()
 }
 
 // A held-back short press ended: Sm8750Policy takes it (sleep now, or a display wake), else macOS gets the Power usage down and up now.
-void ErhaiButtons::askPolicy(uint32_t heldMs, uint8_t report)
+void ZhiyuButtons::askPolicy(uint32_t heldMs, uint8_t report)
 {
   const IOReturn r = fPolicy ? fPolicy->callPlatformFunction("sm8750-policy-power-key", false, reinterpret_cast<void *>(uintptr_t(heldMs)),
                                                              nullptr, nullptr, nullptr)
@@ -466,7 +466,7 @@ void ErhaiButtons::askPolicy(uint32_t heldMs, uint8_t report)
 }
 
 // setPowerState(kOff) asks the poll thread to stop; it parks here, between two samples, until kOn. True after a park (a wake).
-bool ErhaiButtons::park()
+bool ZhiyuButtons::park()
 {
   if (!__atomic_load_n(&fSleepWanted, __ATOMIC_ACQUIRE)) return false;
   IOLockLock(fLock);
@@ -483,7 +483,7 @@ bool ErhaiButtons::park()
 
 // off = the poll thread parked (the PMIC keys are the kernel's while suspended); on = the thread polls again. Synchronous both
 // ways: the park is at most one poll period away.
-IOReturn ErhaiButtons::setPowerState(unsigned long state, IOService *)
+IOReturn ZhiyuButtons::setPowerState(unsigned long state, IOService *)
 {
   if (!fRunning) return sm8750power::kAckNow;
   if (state == sm8750power::kOff) {
@@ -511,7 +511,7 @@ IOReturn ErhaiButtons::setPowerState(unsigned long state, IOService *)
   return sm8750power::kAckNow;
 }
 
-void ErhaiButtons::send(uint8_t keys)
+void ZhiyuButtons::send(uint8_t keys)
 {
   IOBufferMemoryDescriptor *report = IOBufferMemoryDescriptor::withBytes(&keys, kButtonsReportBytes, kIODirectionNone);
   const IOReturn rc = report ? fButtons->handleReport(report) : kIOReturnNoMemory;
@@ -525,7 +525,7 @@ void ErhaiButtons::send(uint8_t keys)
 }
 
 // Bring-up: is the thread alive, and who is attached to the buttons' IOHIDInterface (IOHIDEventDriver, and its user clients).
-void ErhaiButtons::describe(uint64_t seconds)
+void ZhiyuButtons::describe(uint64_t seconds)
 {
   note("alive at %llu s: %llu samples, %u read errors, %u key edges, %u reports, keys %02x, PON [10] %02x, GPIO6 [10] %02x", seconds,
        fSamples, fReadErrors, fEdges, fReports, fDown, fPon, fGpio);

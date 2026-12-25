@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
 /* Copyright (c) 2026, Leo Zhang. All rights reserved. */
 /* The display rotation agent's policy (sm8750-rotated, docs/drivers/sensors.md section 5a): the rotation WindowServer should show and
- * the one ErhaiTouch is told, from the panel edge Sm8750Sensors reports up, the keyboard cover (ErhaiKeyboard's erhai-keyboard-attached),
+ * the one ZhiyuTouch is told, from the panel edge Sm8750Sensors reports up, the keyboard cover (ZhiyuKeyboard's zhiyu-keyboard-attached),
  * the user's rotation lock and what WindowServer really shows (CGDisplayRotation, read back). SensorsPolicy's ps_rotation_step keeps the
  * settle time, the minimum interval and the lock; this adds what a real display needs around it:
  *   - the cover: attached forces 0 degrees at once (Ubuntu's rule: docked is the normal landscape) and, by default, keeps it there (a
@@ -10,7 +10,7 @@
  *   - what is shown: every rotation asked for must be read back within verify_ms; a refused or unconfirmed one backs off (2 s, doubling
  *     to 60 s), and turning the tablet to another edge asks at once; a rotation made by someone else (System Settings)
  *     is adopted, and automatic rotation then waits until the tablet is turned to another edge;
- *   - touch: ErhaiTouch is told the rotation shown, never one only asked for, again after every change (TouchRotation.h).
+ *   - touch: ZhiyuTouch is told the rotation shown, never one only asked for, again after every change (TouchRotation.h).
  * Rotations are CGDisplayRotation's degrees (clockwise; 90 = the panel's left edge up). Portable C, integer only, no C library;
  * host-tested (tests/auto_host.c). */
 #ifndef SM8750_AUTO_ROTATE_H
@@ -33,9 +33,9 @@ typedef struct {
     uint32_t detach_hold_ms;       /* 1500 */
     uint32_t verify_ms;            /* 2000: a rotation not read back by then has failed */
     uint32_t retry_first_ms, retry_max_ms;   /* 2000, 60000 */
-    uint32_t touch_retry_ms;       /* 5000: ErhaiTouch not there or refusing */
+    uint32_t touch_retry_ms;       /* 5000: ZhiyuTouch not there or refusing */
     int cover_lock;                /* PAR_LOCK_HOLD */
-    int unknown_cover_attached;    /* 0: no ErhaiKeyboard (or no answer) counts as detached */
+    int unknown_cover_attached;    /* 0: no ZhiyuKeyboard (or no answer) counts as detached */
 } ParConfig;
 
 typedef struct {
@@ -52,7 +52,7 @@ typedef struct {
     int manual, manual_edge;       /* someone else rotated: automatic rotation waits for an edge other than manual_edge */
     uint32_t failures, backoff_ms;
     uint64_t retry_at;
-    int touch;                     /* degrees ErhaiTouch was told, -1 none */
+    int touch;                     /* degrees ZhiyuTouch was told, -1 none */
     uint64_t touch_retry_at;
     uint32_t applies, confirmed, refused, unconfirmed, manual_changes;
 } ParAgent;
@@ -60,7 +60,7 @@ typedef struct {
 typedef struct {
     int apply;                     /* -1, or the degrees to ask WindowServer for now (then report par_applied) */
     int want;                      /* -1, or the degrees the policy wants (also when it may not apply them now: logs, dry runs) */
-    int touch;                    /* -1, or the degrees to tell ErhaiTouch now (then report par_touch_done) */
+    int touch;                    /* -1, or the degrees to tell ZhiyuTouch now (then report par_touch_done) */
     const char *why;               /* one phrase for the log */
 } ParDecision;
 

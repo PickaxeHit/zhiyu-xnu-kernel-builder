@@ -31,7 +31,7 @@ def main():
         "// SPDX-License-Identifier: BSD-2-Clause-Patent",
         "#pragma once",
         "#include <stdint.h>",
-        "namespace erhaiusb {",
+        "namespace zhiyuusb {",
         "constexpr unsigned usbssPins[2] = {%d, %d};" % tuple(host["sbu_i2c_pins"]),
         f"constexpr uint8_t usbssAddress = {host['sbu_i2c_address']:#x};",
         f"constexpr int orientationGpio = {host.get('orientation_gpio', -1)};   // high for the reverse; -1: none",

@@ -2,63 +2,63 @@
 // Frame timeline ring shared by the GPU (Sm8750Gpu) and display (NativeGopDisplay) drivers and read by userland/bench.
 //
 // Off by default. While off, a trace point costs one relaxed load of the ring's `on` word and a predicted branch: no clock read,
-// no store, no lock. Root turns a ring on with machdep.erhai_trace_<name>_on=1 (the first time allocates the entries, every time
-// clears them) and off with 0; machdep.erhai_trace_<name> returns an ErhaiTraceHeader followed by the raw slots. Writers take a
+// no store, no lock. Root turns a ring on with machdep.zhiyu_trace_<name>_on=1 (the first time allocates the entries, every time
+// clears them) and off with 0; machdep.zhiyu_trace_<name> returns an ZhiyuTraceHeader followed by the raw slots. Writers take a
 // slot with one atomic add and never wait; a reader turns the ring off and lets in-flight writers finish before it reads.
 // Times are mach_absolute_time() ticks, the clock userland reads with mach_absolute_time(); the header carries the timebase.
 #pragma once
 #include <stdint.h>
 
-#define ERHAI_TRACE_MAGIC 0x31525445u  // "ETR1"
-#define ERHAI_TRACE_VERSION 1u
+#define ZHIYU_TRACE_MAGIC 0x31525445u  // "ETR1"
+#define ZHIYU_TRACE_VERSION 1u
 
 // Event kinds. a/b/c meaning per kind; 0 when unused.
 enum {
   // GPU ring (Sm8750Gpu)
-  kErhaiTraceGpuSubmit = 1,   // a: fence handed out, b: submitting pid, c: queue
-  kErhaiTraceGpuRetire = 2,   // a: newest completed fence seen by this pass, b: previous one, c: 1 when the pass came from a poll
-  kErhaiTraceGpuFreq = 3,     // a: MHz, b: busy permille (0 on a vote), c: GMU level | bus level << 8 | (1 << 16 on a vote)
-  kErhaiTraceGpuIrq = 4,          // a: RBBM_INT_0_STATUS, b: memptrs fence, c: bit0 IFPC, bit1 GX on, [31:16] keep-alive us (all 0: GX off)
-  kErhaiTraceGpuRetireWork = 5,   // a: completed fence, b: interrupt-to-work us, c: work us
-  kErhaiTraceGpuSubmitState = 6,  // a: fence, b: phase | IFPC << 4 | DCVS idle << 5 | woke << 6 | RPMh state << 8 | GX clk << 16 | level << 24,
+  kZhiyuTraceGpuSubmit = 1,   // a: fence handed out, b: submitting pid, c: queue
+  kZhiyuTraceGpuRetire = 2,   // a: newest completed fence seen by this pass, b: previous one, c: 1 when the pass came from a poll
+  kZhiyuTraceGpuFreq = 3,     // a: MHz, b: busy permille (0 on a vote), c: GMU level | bus level << 8 | (1 << 16 on a vote)
+  kZhiyuTraceGpuIrq = 4,          // a: RBBM_INT_0_STATUS, b: memptrs fence, c: bit0 IFPC, bit1 GX on, [31:16] keep-alive us (all 0: GX off)
+  kZhiyuTraceGpuRetireWork = 5,   // a: completed fence, b: interrupt-to-work us, c: work us
+  kZhiyuTraceGpuSubmitState = 6,  // a: fence, b: phase | IFPC << 4 | DCVS idle << 5 | woke << 6 | RPMh state << 8 | GX clk << 16 | level << 24,
                                   // c: acquire us [19:0] | wptr retries << 20
-  kErhaiTraceGpuDeadline = 7,     // c[3:0] 0 armed (a: fence, b: us to the deadline, c: us to the trigger << 8),
+  kZhiyuTraceGpuDeadline = 7,     // c[3:0] 0 armed (a: fence, b: us to the deadline, c: us to the trigger << 8),
                                   // 1 fired (a: fence, b: target MHz, c: old level << 8 | new level << 16 | bus << 24),
                                   // 2 expired (b: MHz handed back to, c: boost level << 8 | next level << 16)
-  kErhaiTraceGpuIdleExit = 8,     // a: submit-to-vote us, b: idle window ms, c: old level | new level << 8 | bus << 16 | closed window << 24
-  kErhaiTraceGpuDisplayHold = 9,  // a: op (1 take, 2 full, 3 end, 4 abandon, 5 sync), b: ticket or pid, c: count or seqno
+  kZhiyuTraceGpuIdleExit = 8,     // a: submit-to-vote us, b: idle window ms, c: old level | new level << 8 | bus << 16 | closed window << 24
+  kZhiyuTraceGpuDisplayHold = 9,  // a: op (1 take, 2 full, 3 end, 4 abandon, 5 sync), b: ticket or pid, c: count or seqno
   // 10..15: free for GPU kinds
   // Display ring (NativeGopDisplay, 16..31)
-  kErhaiTraceSwapSubmit = 16,   // a: swap id (IOMobileFramebuffer swap_submit, before the family's fence gate)
-  kErhaiTraceSwapProgram = 17,  // a: swap id, b: GPU fence the frame waits for (0: none), c: content generation (low 32 bits)
-  kErhaiTraceFenceDone = 18,    // a: content, b: fence, c: bit0 retired, bit1 GPU answered, bit2 fenced, bit3 refresh job
-  kErhaiTraceFlipRequest = 19,  // a: content (Sm8750Dpu flip call starts)
-  kErhaiTraceFlipDone = 20,     // a: content, b: Sm8750Dpu result | latched << 16, c: flush-to-latch us (the call returned)
-  kErhaiTraceShown = 21,        // a: content, b: 1 flip latched, 0 copy completed, c: signed us delta (+264 cont time - latchAbs; 0x80000000 if 0)
-  kErhaiTraceSwapStart = 22,    // a: swap id, b: return code, c: kLastCompletedSwap
-  kErhaiTraceSwapWait = 23,     // a: swap id, b: (familyRet & 0xffff) | ((ourRet & 0xffff) << 16), c: packed kLastCompletedSwap & options
-  kErhaiTraceVsync = 24,        // a: hw vsync seq, b: delta us since previous vsync, c: bit0 erhai_vsync_lock, bit1 hw active
-  kErhaiTraceUnfinished = 25,   // a: content, b: fence, c: bit0 refresh | bit1 bootBack | bit2 preserved | (total << 8)
+  kZhiyuTraceSwapSubmit = 16,   // a: swap id (IOMobileFramebuffer swap_submit, before the family's fence gate)
+  kZhiyuTraceSwapProgram = 17,  // a: swap id, b: GPU fence the frame waits for (0: none), c: content generation (low 32 bits)
+  kZhiyuTraceFenceDone = 18,    // a: content, b: fence, c: bit0 retired, bit1 GPU answered, bit2 fenced, bit3 refresh job
+  kZhiyuTraceFlipRequest = 19,  // a: content (Sm8750Dpu flip call starts)
+  kZhiyuTraceFlipDone = 20,     // a: content, b: Sm8750Dpu result | latched << 16, c: flush-to-latch us (the call returned)
+  kZhiyuTraceShown = 21,        // a: content, b: 1 flip latched, 0 copy completed, c: signed us delta (+264 cont time - latchAbs; 0x80000000 if 0)
+  kZhiyuTraceSwapStart = 22,    // a: swap id, b: return code, c: kLastCompletedSwap
+  kZhiyuTraceSwapWait = 23,     // a: swap id, b: (familyRet & 0xffff) | ((ourRet & 0xffff) << 16), c: packed kLastCompletedSwap & options
+  kZhiyuTraceVsync = 24,        // a: hw vsync seq, b: delta us since previous vsync, c: bit0 zhiyu_vsync_lock, bit1 hw active
+  kZhiyuTraceUnfinished = 25,   // a: content, b: fence, c: bit0 refresh | bit1 bootBack | bit2 preserved | (total << 8)
 };
 
-typedef struct ErhaiTraceEntry {
+typedef struct ZhiyuTraceEntry {
   uint64_t t;
   uint32_t kind, a, b, c;
-} ErhaiTraceEntry;
+} ZhiyuTraceEntry;
 
-typedef struct ErhaiTraceHeader {
+typedef struct ZhiyuTraceHeader {
   uint32_t magic, version, entryBytes, capacity;
   uint32_t on, numer, denom, reserved;
   uint64_t next;  // slots written since the last clear; slot i lives at index i % capacity
   uint64_t now;   // mach_absolute_time() when the header was read
-} ErhaiTraceHeader;
+} ZhiyuTraceHeader;
 
 #if defined(KERNEL) && defined(__cplusplus)
-struct ErhaiTraceRing {
-  volatile uint32_t on;   // bit 0 tracing; above it, twice the writers inside erhaiTraceSlow (a stop waits for them)
+struct ZhiyuTraceRing {
+  volatile uint32_t on;   // bit 0 tracing; above it, twice the writers inside zhiyuTraceSlow (a stop waits for them)
   uint32_t capacity;  // a power of two
   volatile uint64_t next;
-  ErhaiTraceEntry *volatile entries;
+  ZhiyuTraceEntry *volatile entries;
 };
 
 #include <IOKit/IOLib.h>
@@ -66,18 +66,18 @@ struct ErhaiTraceRing {
 #include <sys/errno.h>
 #include <sys/sysctl.h>
 
-static inline __attribute__((always_inline)) bool erhaiTraceOn(const ErhaiTraceRing *ring)
+static inline __attribute__((always_inline)) bool zhiyuTraceOn(const ZhiyuTraceRing *ring)
 {
   return __builtin_expect((__atomic_load_n(&ring->on, __ATOMIC_RELAXED) & 1u) != 0, 0);
 }
 
-static __attribute__((noinline, cold)) void erhaiTraceSlow(ErhaiTraceRing *ring, uint32_t kind, uint32_t a, uint32_t b, uint32_t c)
+static __attribute__((noinline, cold)) void zhiyuTraceSlow(ZhiyuTraceRing *ring, uint32_t kind, uint32_t a, uint32_t b, uint32_t c)
 {
   const uint32_t was = __atomic_fetch_add(&ring->on, 2u, __ATOMIC_SEQ_CST);   // one atomic: a stop sees this writer or it sees the stop
-  ErhaiTraceEntry *entries = __atomic_load_n(&ring->entries, __ATOMIC_ACQUIRE);
+  ZhiyuTraceEntry *entries = __atomic_load_n(&ring->entries, __ATOMIC_ACQUIRE);
   if (entries && (was & 1u)) {
     const uint64_t index = __atomic_fetch_add(&ring->next, 1, __ATOMIC_RELAXED);
-    ErhaiTraceEntry &e = entries[index & (ring->capacity - 1)];
+    ZhiyuTraceEntry &e = entries[index & (ring->capacity - 1)];
     e.t = mach_absolute_time();
     e.kind = kind;
     e.a = a;
@@ -87,21 +87,21 @@ static __attribute__((noinline, cold)) void erhaiTraceSlow(ErhaiTraceRing *ring,
   __atomic_fetch_sub(&ring->on, 2u, __ATOMIC_RELEASE);
 }
 
-static inline __attribute__((always_inline)) void erhaiTrace(ErhaiTraceRing *ring, uint32_t kind, uint32_t a, uint32_t b = 0, uint32_t c = 0)
+static inline __attribute__((always_inline)) void zhiyuTrace(ZhiyuTraceRing *ring, uint32_t kind, uint32_t a, uint32_t b = 0, uint32_t c = 0)
 {
-  if (!erhaiTraceOn(ring)) return;
-  erhaiTraceSlow(ring, kind, a, b, c);
+  if (!zhiyuTraceOn(ring)) return;
+  zhiyuTraceSlow(ring, kind, a, b, c);
 }
 
 // Guard argument evaluation (e.g. proc_selfpid()) behind the relaxed `on` check so the disabled hot path executes no calls.
-#define ERHAI_TRACE(ring, kind, a, b, c)                                       \
+#define ZHIYU_TRACE(ring, kind, a, b, c)                                       \
   do {                                                                         \
-    ErhaiTraceRing *_erhai_r = (ring);                                         \
-    if (erhaiTraceOn(_erhai_r)) erhaiTraceSlow(_erhai_r, (kind), (a), (b), (c)); \
+    ZhiyuTraceRing *_zhiyu_r = (ring);                                         \
+    if (zhiyuTraceOn(_zhiyu_r)) zhiyuTraceSlow(_zhiyu_r, (kind), (a), (b), (c)); \
   } while (0)
 
-// machdep.erhai_trace_<name>_on: read 0/1; write 1 clears and starts, 0 stops. Root only (the sysctl layer checks writes).
-static inline int erhaiTraceControl(ErhaiTraceRing *ring, struct sysctl_oid *oid, struct sysctl_req *req)
+// machdep.zhiyu_trace_<name>_on: read 0/1; write 1 clears and starts, 0 stops. Root only (the sysctl layer checks writes).
+static inline int zhiyuTraceControl(ZhiyuTraceRing *ring, struct sysctl_oid *oid, struct sysctl_req *req)
 {
   int value = int(__atomic_load_n(&ring->on, __ATOMIC_RELAXED) & 1u);
   const int error = sysctl_handle_int(oid, &value, 0, req);
@@ -111,49 +111,49 @@ static inline int erhaiTraceControl(ErhaiTraceRing *ring, struct sysctl_oid *oid
   while (__atomic_load_n(&ring->on, __ATOMIC_ACQUIRE))   // in-flight slot writes finish before the ring is cleared
     IODelay(1);
   if (!value) return 0;
-  ErhaiTraceEntry *entries = __atomic_load_n(&ring->entries, __ATOMIC_ACQUIRE);
+  ZhiyuTraceEntry *entries = __atomic_load_n(&ring->entries, __ATOMIC_ACQUIRE);
   if (!entries) {
-    entries = static_cast<ErhaiTraceEntry *>(IOMallocZeroData(sizeof(ErhaiTraceEntry) * ring->capacity));
+    entries = static_cast<ZhiyuTraceEntry *>(IOMallocZeroData(sizeof(ZhiyuTraceEntry) * ring->capacity));
     if (!entries) return ENOMEM;
-    ErhaiTraceEntry *expected = nullptr;
+    ZhiyuTraceEntry *expected = nullptr;
     if (!__atomic_compare_exchange_n(&ring->entries, &expected, entries, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-      IOFreeData(entries, sizeof(ErhaiTraceEntry) * ring->capacity);
+      IOFreeData(entries, sizeof(ZhiyuTraceEntry) * ring->capacity);
       entries = expected;
-      bzero(entries, sizeof(ErhaiTraceEntry) * ring->capacity);
+      bzero(entries, sizeof(ZhiyuTraceEntry) * ring->capacity);
     }
   } else {
-    bzero(entries, sizeof(ErhaiTraceEntry) * ring->capacity);
+    bzero(entries, sizeof(ZhiyuTraceEntry) * ring->capacity);
   }
   __atomic_store_n(&ring->next, 0ull, __ATOMIC_RELAXED);
   __atomic_fetch_or(&ring->on, 1u, __ATOMIC_RELEASE);
   return 0;
 }
 
-// machdep.erhai_trace_<name>: the header, then all capacity slots (unwritten ones are zero before the first wrap).
-static inline int erhaiTraceRead(ErhaiTraceRing *ring, struct sysctl_req *req)
+// machdep.zhiyu_trace_<name>: the header, then all capacity slots (unwritten ones are zero before the first wrap).
+static inline int zhiyuTraceRead(ZhiyuTraceRing *ring, struct sysctl_req *req)
 {
   if (req->newptr) return EPERM;
-  ErhaiTraceHeader h{};
+  ZhiyuTraceHeader h{};
   mach_timebase_info_data_t tb{};
   clock_timebase_info(&tb);
-  h.magic = ERHAI_TRACE_MAGIC;
-  h.version = ERHAI_TRACE_VERSION;
-  h.entryBytes = sizeof(ErhaiTraceEntry);
+  h.magic = ZHIYU_TRACE_MAGIC;
+  h.version = ZHIYU_TRACE_VERSION;
+  h.entryBytes = sizeof(ZhiyuTraceEntry);
   h.capacity = ring->capacity;
   h.on = __atomic_load_n(&ring->on, __ATOMIC_RELAXED) & 1u;
   h.numer = tb.numer;
   h.denom = tb.denom;
   h.next = __atomic_load_n(&ring->next, __ATOMIC_ACQUIRE);
   h.now = mach_absolute_time();
-  ErhaiTraceEntry *entries = __atomic_load_n(&ring->entries, __ATOMIC_ACQUIRE);
+  ZhiyuTraceEntry *entries = __atomic_load_n(&ring->entries, __ATOMIC_ACQUIRE);
   if (!entries) h.capacity = 0;
   int error = SYSCTL_OUT(req, &h, sizeof(h));
-  if (!error && entries) error = SYSCTL_OUT(req, entries, sizeof(ErhaiTraceEntry) * ring->capacity);
+  if (!error && entries) error = SYSCTL_OUT(req, entries, sizeof(ZhiyuTraceEntry) * ring->capacity);
   return error;
 }
 
-// Registers machdep.erhai_trace_<name>_on and machdep.erhai_trace_<name>. The two oids and their names live as long as the driver.
-static inline void erhaiTraceRegister(struct sysctl_oid *oids, const char *control, const char *data, int (*controlHandler)(struct sysctl_oid *, void *, int, struct sysctl_req *),
+// Registers machdep.zhiyu_trace_<name>_on and machdep.zhiyu_trace_<name>. The two oids and their names live as long as the driver.
+static inline void zhiyuTraceRegister(struct sysctl_oid *oids, const char *control, const char *data, int (*controlHandler)(struct sysctl_oid *, void *, int, struct sysctl_req *),
                                       int (*dataHandler)(struct sysctl_oid *, void *, int, struct sysctl_req *))
 {
   oids[0].oid_parent = &sysctl__machdep_children;
@@ -170,7 +170,7 @@ static inline void erhaiTraceRegister(struct sysctl_oid *oids, const char *contr
   oids[1].oid_kind = int(CTLTYPE_OPAQUE | CTLFLAG_RD | CTLFLAG_LOCKED | CTLFLAG_OID2);
   oids[1].oid_name = data;
   oids[1].oid_handler = dataHandler;
-  oids[1].oid_fmt = "S,ErhaiTraceHeader";
+  oids[1].oid_fmt = "S,ZhiyuTraceHeader";
   oids[1].oid_descr = "frame timeline ring: header and slots";
   oids[1].oid_version = SYSCTL_OID_VERSION;
   sysctl_register_oid(&oids[1]);

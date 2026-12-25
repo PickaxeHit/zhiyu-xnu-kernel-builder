@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Who has the controller (PortRole.h PortSession): ErhaiPower's contract commits the UCSI statuses and publishes the observation and
+// Who has the controller (PortRole.h PortSession): ZhiyuPower's contract commits the UCSI statuses and publishes the observation and
 // the presence word as its worker does after each pass. A status in flight leaves the session; a detach UCSI confirmed ends it; the
 // next plug enters host mode again. Then every short run of events, against the rules themselves.
 #include <cstdio>
@@ -12,7 +12,7 @@
 namespace {
 
 using namespace sm8750usbhost;
-using erhaipower::UsbcPresence;
+using zhiyupower::UsbcPresence;
 
 int gFailures = 0;
 
@@ -27,7 +27,7 @@ void check(bool cond, const char *msg)
 constexpr uint32_t kUfp = 1u << 19 | 1u << 20 | 2u << 29;   // connected, we source VBUS, the partner a UFP (an OTG drive)
 constexpr uint32_t kDfp = 1u << 19 | 1u << 29;              // connected, we sink, the partner a DFP (a computer)
 
-// ErhaiPower's side: the UCSI contract, and after each frame the word and the observation its worker publishes.
+// ZhiyuPower's side: the UCSI contract, and after each frame the word and the observation its worker publishes.
 struct Power {
   Sm8750ChargeContract c;
   uint32_t word = 0;

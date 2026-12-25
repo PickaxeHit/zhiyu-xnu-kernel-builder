@@ -14,7 +14,7 @@ lines = [
     '// SPDX-License-Identifier: BSD-2-Clause-Patent',
     '#pragma once',
     '#include <stdint.h>',
-    'namespace erhaitouchboard {',
+    'namespace zhiyutouchboard {',
     f'constexpr int32_t panel_width = {width};',
     f'constexpr int32_t panel_height = {height};',
     f'constexpr int32_t panel_width_tenths_mm = {width_mm * 10};',

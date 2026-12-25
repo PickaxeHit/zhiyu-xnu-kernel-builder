@@ -3,7 +3,7 @@
 // Sm8750Video V2 (sm8750-video=3): the firmware. Portable (host tests in tests/bringup_host.cpp with a synthetic signed-image layout
 // and a secure-world model).
 //
-// Where the file comes from: bundled in firmware/vendor/erhai/Sm8750Video/vpu35_4v.mbn, carried in the boot bundle's
+// Where the file comes from: bundled in firmware/vendor/zhiyu/Sm8750Video/vpu35_4v.mbn, carried in the boot bundle's
 // project image at /Library/Firmware/Sm8750Video/vpu35_4v.mbn, and read by Sm8750Video via kernel VFS against the size
 // and SHA-256 pinned in pins/vendor-firmware.lock.toml.
 //

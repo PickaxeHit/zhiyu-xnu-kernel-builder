@@ -40,7 +40,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
 REPO = PKG.parents[3]
-REPO_OUT = REPO / 'out' / 'host-tests'   # gitignored scratch dir accepted by make-erhai-sensor-pack.py
+REPO_OUT = REPO / 'out' / 'host-tests'   # gitignored scratch dir accepted by make-zhiyu-sensor-pack.py
 POWER = REPO / 'drivers/soc/power/Sm8750Power'
 AUTO = PKG.parent / 'Sm8750Rotate'   # AutoStream.c: the streams' off/on lifecycle (level 4)
 PORTABLE = ('SensorsGuard.c', 'SensorsPolicy.c', 'SensorsPb.c', 'SensorsSsc.c', 'SensorsRpc.c', 'SensorsArena.c', 'SensorsPack.c', 'SensorsFixed.c',
@@ -202,7 +202,7 @@ def esp_image(out, pack):
     data = pack.read_bytes()
     bad = bytearray(data)
     bad[40] ^= 0xff                                   # inside the table: the sum no longer holds
-    files = {'erhai-sensors.pack': data, 'bad-sensors.pack': bytes(bad), 'short-sensors.pack': data[:16],
+    files = {'zhiyu-sensors.pack': data, 'bad-sensors.pack': bytes(bad), 'short-sensors.pack': data[:16],
              'big-sensors.pack': data[:32] + bytes(5 << 20)}
     for name, body in files.items():
         (out / name).write_bytes(body)
@@ -238,7 +238,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         subprocess.run([sys.executable, str(PKG.parent / 'board-header.py'),
-                        str(REPO / 'boards/erhai/board.toml'), str(out / 'ErhaiSensorsBoard.h')], check=True)
+                        str(REPO / 'boards/zhiyu/board.toml'), str(out / 'ZhiyuSensorsBoard.h')], check=True)
         board_inc = ['-I', str(out)]
         src = lambda *names: [PKG / n for n in names]
         if 'wire' in want:
@@ -263,7 +263,7 @@ def main():
             run(build(out, 'bringup', [HERE / 'bringup.c', *src('SensorsRpc.c', 'SensorsArena.c', 'SensorsPack.c', 'SensorsGuard.c')],
                       ['-DSAR_CHECK', '-D_DARWIN_C_SOURCE']))
         if 'piano' in want:
-            run(build(out, 'piano', [HERE / 'erhai_board.c', *src('SensorsGuard.c', 'SensorsPolicy.c', 'SensorsFixed.c', 'SensorsOrient.c',
+            run(build(out, 'piano', [HERE / 'zhiyu_board.c', *src('SensorsGuard.c', 'SensorsPolicy.c', 'SensorsFixed.c', 'SensorsOrient.c',
                                                            'SensorsSsc.c', 'SensorsPb.c', 'SensorsRpc.c', 'SensorsArena.c', 'SensorsPack.c',
                                                            'SensorsClient.c'),
                                      POWER / 'QcomQrtr.c'], ['-lm', '-I', str(INCLUDE), '-I', str(POWER), *board_inc]))

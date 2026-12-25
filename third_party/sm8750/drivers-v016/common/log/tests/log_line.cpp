@@ -14,9 +14,9 @@ namespace {
 std::vector<std::string> capture(const char *prefix, const char *text)
 {
   std::vector<std::string> lines;
-  erhai_log::emitLines(prefix, text, [&](const char *line) {
+  zhiyu_log::emitLines(prefix, text, [&](const char *line) {
     std::string s(line);
-    assert(s.size() + 1 <= erhai_log::kSerialConsBufSize - 1);
+    assert(s.size() + 1 <= zhiyu_log::kSerialConsBufSize - 1);
     assert(s.find('\n') == std::string::npos);
     lines.push_back(std::move(s));
   });
@@ -50,9 +50,9 @@ std::vector<std::string> captureFmt(const char *prefix, const char *fmt, ...)
   std::vector<std::string> lines;
   va_list ap;
   va_start(ap, fmt);
-  erhai_log::vemitf(prefix, [&](const char *line) {
+  zhiyu_log::vemitf(prefix, [&](const char *line) {
     std::string s(line);
-    assert(s.size() <= erhai_log::kMaxLine);
+    assert(s.size() <= zhiyu_log::kMaxLine);
     assert(s.find('\n') == std::string::npos);
     lines.push_back(std::move(s));
   }, fmt, ap);
@@ -64,7 +64,7 @@ std::vector<std::string> captureFmt(const char *prefix, const char *fmt, ...)
 
 int main()
 {
-  static_assert(erhai_log::kMaxLine == 254, "256 - 1 for NUL - 1 for newline");
+  static_assert(zhiyu_log::kMaxLine == 254, "256 - 1 for NUL - 1 for newline");
 
   // 1. Bare lengths (empty prefix): 0, 254, 255, 256, 1000 bytes.
   {
@@ -107,7 +107,7 @@ int main()
   // 2. With a driver prefix: boundary at kMaxLine - prefixLen and 0/254/255/256/1000 payloads.
   {
     const std::string prefix = "Sm8750Video: ";
-    const size_t firstCap = erhai_log::kMaxLine - prefix.size();
+    const size_t firstCap = zhiyu_log::kMaxLine - prefix.size();
     for (size_t n : {size_t(0), firstCap, firstCap + 1, size_t(254), size_t(255), size_t(256), size_t(1000)}) {
       const std::string payload = makePayload(n);
       auto lines = capture(prefix.c_str(), payload.c_str());
@@ -156,8 +156,8 @@ int main()
     const std::string hugePrefix(300, 'P');
     auto wrapped = capture(hugePrefix.c_str(), "abcd");
     assert(wrapped.size() == 2);
-    assert(reassemble(wrapped, std::string(erhai_log::kMaxLine - 3, 'P')) == "abcd");
-    for (const auto &l : wrapped) assert(l.size() <= erhai_log::kMaxLine);
+    assert(reassemble(wrapped, std::string(zhiyu_log::kMaxLine - 3, 'P')) == "abcd");
+    for (const auto &l : wrapped) assert(l.size() <= zhiyu_log::kMaxLine);
   }
 
   // 5. Formatted variadic helper preserves full output past 254 bytes.

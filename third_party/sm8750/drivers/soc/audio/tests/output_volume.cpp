@@ -74,12 +74,12 @@ static float decibels(const Curve &c, int32_t raw)
 
 int main()
 {
-    CHECK(ERHAI_OUTPUT_VOLUME_FLOOR_DB == -60);
-    CHECK(ERHAI_OUTPUT_VOLUME_STEPS == 100);
-    CHECK(ERHAI_OUTPUT_VOLUME_Q15_ONE == 32767);
+    CHECK(ZHIYU_OUTPUT_VOLUME_FLOOR_DB == -60);
+    CHECK(ZHIYU_OUTPUT_VOLUME_STEPS == 100);
+    CHECK(ZHIYU_OUTPUT_VOLUME_Q15_ONE == 32767);
 
     Dictionary *dict = Dictionary::withCapacity(16);
-    CHECK((erhai_output_level_dictionary<Dictionary, Array>(dict, 6U, setNumber, 2U)));
+    CHECK((zhiyu_output_level_dictionary<Dictionary, Array>(dict, 6U, setNumber, 2U)));
     CHECK(dict->numbers["minimum value"] == 0);
     CHECK(dict->numbers["maximum value"] == 100);
     CHECK(dict->numbers["transfer function"] == 0);
@@ -109,14 +109,14 @@ int main()
     CHECK(curve.dbFirst == -60.0f);
     CHECK(curve.dbLast <= 0.0f && std::fabs(curve.dbLast) < 5e-6f);
 
-    CHECK(erhai_output_volume_q15(-1) == 0);
-    CHECK(erhai_output_volume_q15(0) == 0);
-    CHECK(erhai_output_volume_q15(100) == 32767);
-    CHECK(erhai_output_volume_q15(101) == 32767);
+    CHECK(zhiyu_output_volume_q15(-1) == 0);
+    CHECK(zhiyu_output_volume_q15(0) == 0);
+    CHECK(zhiyu_output_volume_q15(100) == 32767);
+    CHECK(zhiyu_output_volume_q15(101) == 32767);
 
     for (int r = 1; r <= 100; ++r) {
-        const int32_t q = erhai_output_volume_q15(r);
-        CHECK(q > erhai_output_volume_q15(r - 1));
+        const int32_t q = zhiyu_output_volume_q15(r);
+        CHECK(q > zhiyu_output_volume_q15(r - 1));
         const double targetDb = -60.0 + 0.6 * double(r);
         const long long expectedQ15 = std::llround(32767.0 * std::pow(10.0, targetDb / 20.0));
         CHECK(q == expectedQ15);
@@ -140,17 +140,17 @@ int main()
         {100, 32767, 0.0},
     };
     for (const KeyPoint &kp : points) {
-        const int32_t q = erhai_output_volume_q15(kp.raw);
+        const int32_t q = zhiyu_output_volume_q15(kp.raw);
         CHECK(q == kp.q15);
         const double actualDb = 20.0 * std::log10(double(q) / 32767.0);
         CHECK(std::fabs(actualDb - kp.db) < 0.1);
         CHECK(std::fabs(double(decibels(curve, kp.raw)) - kp.db) < 0.01);
     }
 
-    CHECK(erhai_output_scale_sample(32767, erhai_output_volume_q15(0)) == 0);
-    CHECK(erhai_output_scale_sample(32767, erhai_output_volume_q15(100)) == 32767);
-    CHECK(erhai_output_scale_sample(-32768, erhai_output_volume_q15(100)) == -32768);
-    const int16_t scaled6 = erhai_output_scale_sample(32767, erhai_output_volume_q15(6));
+    CHECK(zhiyu_output_scale_sample(32767, zhiyu_output_volume_q15(0)) == 0);
+    CHECK(zhiyu_output_scale_sample(32767, zhiyu_output_volume_q15(100)) == 32767);
+    CHECK(zhiyu_output_scale_sample(-32768, zhiyu_output_volume_q15(100)) == -32768);
+    const int16_t scaled6 = zhiyu_output_scale_sample(32767, zhiyu_output_volume_q15(6));
     CHECK(scaled6 == 50);
     CHECK(std::fabs(20.0 * std::log10(double(scaled6) / 32767.0) - (-56.4)) < 0.1);
 

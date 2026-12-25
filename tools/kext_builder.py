@@ -27,7 +27,7 @@ BUILD_ROOT = ROOT / "out/kext-build"
 COMPAT_INC = BUILD_ROOT / "compat-inc"
 COMMON_INC = BUILD_ROOT / "include"
 
-ERHAI_COMMON_INCLUDES = (
+ZHIYU_COMMON_INCLUDES = (
     DRIVERS / "common/include",
     DRIVERS / "common/irq",
     DRIVERS / "common/smmu",
@@ -110,7 +110,7 @@ def _write_if_changed(dst: Path, data: bytes) -> None:
 
 
 def prepare_toolchain() -> None:
-    """Prepare compat header overlays and SDK/erhai shared includes."""
+    """Prepare compat header overlays and SDK/zhiyu shared includes."""
     if not SDK_KERN.is_dir():
         raise SystemExit(f"Missing MacOSX SDK kernel headers at {SDK_KERN}")
 
@@ -199,7 +199,7 @@ def prepare_toolchain() -> None:
     )
     _write_if_changed(COMPAT_INC / "zhiyu_kext_compat.h", compat_h.encode())
 
-    # 5. Stage erhai common headers & SDK IOKit header links into COMMON_INC (matching drivers.py)
+    # 5. Stage zhiyu common headers & SDK IOKit header links into COMMON_INC (matching drivers.py)
     for src in (
         DRIVERS / "common/smmu/Sm8750SmmuLock.h",
         DRIVERS / "common/smmu/DramStage1.h",
@@ -219,6 +219,7 @@ def prepare_toolchain() -> None:
 def ensure_iomfb_abi(base_kc: Path) -> Path:
     """Generate IOMobileFramebufferABI.h from the target macOS 27.3 kernel collection."""
     header = COMMON_INC / "IOMobileFramebufferABI.h"
+    header.parent.mkdir(parents=True, exist_ok=True)
     if not header.is_file():
         subprocess.run(
             [sys.executable, str(SUPPORT / "kc/gen-iomfb-abi.py"), str(base_kc), str(header)],
@@ -239,7 +240,7 @@ def compile_objects(
     prepare_toolchain()
     target_dir.mkdir(parents=True, exist_ok=True)
     builtin_inc = _clang_builtin_inc()
-    tag_name = re.sub(r"^(Sm8750|Adreno830|Erhai|Zhiyu)", "", name) or name
+    tag_name = re.sub(r"^(Sm8750|Adreno830|Zhiyu|Zhiyu)", "", name) or name
 
     def build_one(src: Path) -> str:
         source = Path(src).resolve()
@@ -257,7 +258,7 @@ def compile_objects(
                 cmd += ["-U", d[2:]]
             else:
                 cmd += ["-D", d]
-        # Priority order: caller includes -> compat overlay -> SDK kernel headers -> common -> erhai common -> clang builtins
+        # Priority order: caller includes -> compat overlay -> SDK kernel headers -> common -> zhiyu common -> clang builtins
         for inc in includes:
             cmd += ["-I", str(inc)]
         cmd += [
@@ -265,7 +266,7 @@ def compile_objects(
             "-I", str(COMMON_INC),
             "-I", str(ROOT / "drivers/common"),
         ]
-        for inc in ERHAI_COMMON_INCLUDES:
+        for inc in ZHIYU_COMMON_INCLUDES:
             cmd += ["-I", str(inc)]
         cmd += [
             "-isystem", str(SDK_KERN),

@@ -3,7 +3,7 @@
 #include "BatteryWire.h"
 #include "ChargeContract.h"
 #include "PowerValues.h"
-namespace erhaipower {
+namespace zhiyupower {
 inline int64_t divRoundSigned(int64_t num, int64_t den) {
     return num >= 0 ? (num + den / 2) / den : (num - den / 2) / den;
 }

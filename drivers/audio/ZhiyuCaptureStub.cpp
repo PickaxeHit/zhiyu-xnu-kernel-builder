@@ -3,7 +3,7 @@
 #include <IOKit/IOService.h>
 #include "CapturePipeline.h"
 
-namespace erhaicapture {
+namespace zhiyucapture {
 
 bool initialize(IOService *service, IOLock *, Sm8750AdspChannel *, void (*)()) {
     if (service) service->setProperty("CaptureStartupPhase", "not enabled yet (speakers only)");
@@ -21,4 +21,4 @@ void reconnect() {}
 void packet(const uint8_t *, unsigned, const ArAnswer &, int) {}
 void advance(uint64_t, bool) {}
 
-} // namespace erhaicapture
+} // namespace zhiyucapture

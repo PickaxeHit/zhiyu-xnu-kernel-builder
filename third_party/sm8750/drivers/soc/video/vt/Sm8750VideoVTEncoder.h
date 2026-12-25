@@ -17,9 +17,9 @@
 namespace sm8750video {
 namespace vtenc {
 
-constexpr const char *kAvcEncoderId = "org.erhai.sm8750video.encoder.avc";
+constexpr const char *kAvcEncoderId = "org.zhiyu.sm8750video.encoder.avc";
 constexpr const char *kAvcEncoderName = "Sm8750Video native H.264 (HW)";
-constexpr const char *kHevcEncoderId = "org.erhai.sm8750video.encoder.hevc";
+constexpr const char *kHevcEncoderId = "org.zhiyu.sm8750video.encoder.hevc";
 constexpr const char *kHevcEncoderName = "Sm8750Video native HEVC (HW)";
 constexpr uint32_t kEemtChunkLimit = 0x4000u; // 16 KiB paravirtualized fragment ceiling (macOS 27.3)
 constexpr uint32_t kMaxSpsPps = 256;

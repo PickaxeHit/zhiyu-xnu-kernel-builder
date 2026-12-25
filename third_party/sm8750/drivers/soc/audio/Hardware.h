@@ -5,7 +5,7 @@
 #include <IOKit/IOMemoryDescriptor.h>
 #include <kern/clock.h>
 
-namespace erhai {
+namespace zhiyu {
 struct Mmio {
     IOMemoryMap *map;
     uintptr_t base;

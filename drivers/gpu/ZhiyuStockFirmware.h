@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Lenovo Xiaoxin Pad Pro GT 13 (TB378FC / zhiyu) Adreno 830v1 firmware digests.
-// Source: Stock ZUXOS 2.0.10.252 vendor/firmware/ (gen80000_gmu/sqe/aqe match erhai;
+// Source: Stock ZUXOS 2.0.10.252 vendor/firmware/ (gen80000_gmu/sqe/aqe match zhiyu;
 // gen80000_zap.mbn is Lenovo OEM-signed and MUST match this board's TZ key).
 #pragma once
 

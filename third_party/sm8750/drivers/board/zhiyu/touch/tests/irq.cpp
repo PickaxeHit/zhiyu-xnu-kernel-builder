@@ -20,18 +20,18 @@ int main() {
 
     // Issue #106: OnePlus Pad 2 Pro (erhai) gpio-reserved-ranges are <36 4>, <74 1>;
     // Touch SPI4 pins GPIO48..51 (MISO, MOSI, CLK, CS) and IRQ GPIO162 are HLOS-owned.
-    const auto erhaiRanges = sm8750tlmm::ReservedRanges::erhaiDefault();
-    assert(erhaiRanges.count == erhaitouchboard::tlmm_reserved_range_count);
-    for (unsigned i = 0; i < erhaiRanges.count; ++i) {
-        assert(erhaiRanges.ranges[i].start == erhaitouchboard::tlmm_reserved_ranges[i].start);
-        assert(erhaiRanges.ranges[i].count == erhaitouchboard::tlmm_reserved_ranges[i].count);
+    const auto zhiyuRanges = sm8750tlmm::ReservedRanges::zhiyuDefault();
+    assert(zhiyuRanges.count == zhiyutouchboard::tlmm_reserved_range_count);
+    for (unsigned i = 0; i < zhiyuRanges.count; ++i) {
+        assert(zhiyuRanges.ranges[i].start == zhiyutouchboard::tlmm_reserved_ranges[i].start);
+        assert(zhiyuRanges.ranges[i].count == zhiyutouchboard::tlmm_reserved_ranges[i].count);
     }
     for (unsigned g = 36; g < 40; ++g) assert(sm8750tlmm::isReservedGpio(g));
     assert(sm8750tlmm::isReservedGpio(74));
     assert(!sm8750tlmm::isReservedGpio(35) && !sm8750tlmm::isReservedGpio(40));
     assert(!sm8750tlmm::isReservedGpio(73) && !sm8750tlmm::isReservedGpio(75));
-    for (unsigned g = erhai::miso; g <= erhai::cs; ++g) assert(!sm8750tlmm::isReservedGpio(g));
-    assert(!sm8750tlmm::isReservedGpio(erhai::irq));
+    for (unsigned g = zhiyu::miso; g <= zhiyu::cs; ++g) assert(!sm8750tlmm::isReservedGpio(g));
+    assert(!sm8750tlmm::isReservedGpio(zhiyu::irq));
 
     // FDT big-endian and ADT little-endian gpio-reserved-ranges parsing.
     const uint8_t fdtBe[] = {
@@ -55,9 +55,9 @@ int main() {
     assert(!sm8750tlmm::ReservedRanges::parseDtProperty(badZero, sizeof(badZero), parsed));
     assert(!sm8750tlmm::ReservedRanges::parseDtProperty(badOob, sizeof(badOob), parsed));
 
-    // Without the device tree's ranges the table is erhai's: the touch SPI pins GPIO48..51 stay the HLOS's.
-    assert(sm8750tlmm::ReservedRanges::erhaiDefault().count == 2);
-    assert(!sm8750tlmm::ReservedRanges::erhaiDefault().contains(48) && !sm8750tlmm::ReservedRanges::erhaiDefault().contains(51));
+    // Without the device tree's ranges the table is zhiyu's: the touch SPI pins GPIO48..51 stay the HLOS's.
+    assert(sm8750tlmm::ReservedRanges::zhiyuDefault().count == 2);
+    assert(!sm8750tlmm::ReservedRanges::zhiyuDefault().contains(48) && !sm8750tlmm::ReservedRanges::zhiyuDefault().contains(51));
 
     // GPIO162 wakeupEnable sets INTR_CFG bit 7 (kCfgWakeupEnable -> PDC) only while armed.
     const uint32_t wakeMasked = sm8750tlmm::intrCfg(0xffffffff, Trigger::falling, false, true);

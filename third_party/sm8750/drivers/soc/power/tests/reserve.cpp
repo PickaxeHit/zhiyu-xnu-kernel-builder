@@ -5,7 +5,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-using namespace erhaipower;
+using namespace zhiyupower;
 
 struct Run {
     Reserve r;
@@ -130,11 +130,11 @@ static void usbHvcMenu() {
 
 static void packSerialAndCycles() {
     // A constant, the same on every tablet: no device identity in a report users paste.
-    assert(strcmp(kPackSerial, "ERHAI-BATTERY-INTERNAL") == 0);
+    assert(strcmp(kPackSerial, "ZHIYU-BATTERY-INTERNAL") == 0);
     // Non-empty, as powerd requires, and neither 17 nor 18 characters: no Apple manufacture date decoded from it.
     assert(strlen(kPackSerial) == 22);
     assert(strlen(kPackSerial) != 17 && strlen(kPackSerial) != 18);
-    assert(strncmp(kPackSerial, "ERHAI-", 6) == 0);
+    assert(strncmp(kPackSerial, "ZHIYU-", 6) == 0);
 
     PackCycles c;
     assert(!c.known && c.count == 0);

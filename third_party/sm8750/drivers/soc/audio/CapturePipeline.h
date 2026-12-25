@@ -4,7 +4,7 @@
 #include "AudioSequence.h"
 #include "Sm8750AdspContract.h"
 class IOService;
-namespace erhaicapture {
+namespace zhiyucapture {
 // The single adsp_apps worker owns graph state. Only the codec operation runs on a thread call.
 bool initialize(IOService *service, IOLock *lock, Sm8750AdspChannel *channel, void (*notifyLocked)());
 void requestLocked(bool input);

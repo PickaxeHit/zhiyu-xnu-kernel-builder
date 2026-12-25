@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Offline H4 / BLE ATT MTU replay suite for ErhaiBtHciShim (ASan + UBSan).
+// Offline H4 / BLE ATT MTU replay suite for ZhiyuBtHciShim (ASan + UBSan).
 #include "ZhiyuBtHciShim.h"
 #include <algorithm>
 #include <cassert>
@@ -9,7 +9,7 @@
 
 namespace {
 
-using sm8750bt::ErhaiBtHciShim;
+using sm8750bt::ZhiyuBtHciShim;
 
 struct ByteFifo {
   std::vector<uint8_t> bytes;
@@ -177,7 +177,7 @@ static std::vector<std::vector<uint8_t>> parseH4RxFrames(const std::vector<uint8
 
 // Mirror of Sm8750Bluetooth::pump() flush() + drainShimRx() over a bounded TTY RX FIFO.
 struct PumpRxHarness {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   std::vector<uint8_t> gStream;
   std::vector<uint8_t> ttyRx;
   size_t ttyCap = 32768;
@@ -225,7 +225,7 @@ static void testAttMtu12ByteSplitAndGlued()
   // TX: every 2-way split point 1..11 and byte-by-byte for both MTU 185 and 293.
   for (const auto &pkt : {req185, req293}) {
     for (size_t cut = 1; cut < pkt.size(); ++cut) {
-      ErhaiBtHciShim shim;
+      ZhiyuBtHciShim shim;
       shim.resetController();
       ByteFifo tx;
       tx.push(pkt.data(), cut);
@@ -276,7 +276,7 @@ static void testAttMtu12ByteSplitAndGlued()
   glued.insert(glued.end(), fragCont.begin(), fragCont.end());
   glued.insert(glued.end(), rsp293.begin(), rsp293.end());
 
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
   std::vector<uint8_t> out;
   for (uint8_t b : glued) {
@@ -294,7 +294,7 @@ static void testAttMtu12ByteSplitAndGlued()
 // 2. H4 TX short writes, budget clamping, rxBuf backpressure, wraparound drainRx, and short-write RX filtering.
 static void testTxShortWritesAndRxBackpressure()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   // Fill rxBuf (1024 B) with 0xfc79 synthetic replies (13 B each): 78 * 13 = 1014 B fit, 79th must backpressure.
@@ -351,7 +351,7 @@ static void testTxShortWritesAndRxBackpressure()
   assert(frames.size() == 80u);
   for (const auto &f : frames) {
     assert(f.size() == 13u && f[0] == 0x04u && f[1] == 0x0eu && f[4] == 0x79u && f[5] == 0xfcu &&
-           f[7] == ErhaiBtHciShim::kBcm4388C2ChipId);
+           f[7] == ZhiyuBtHciShim::kBcm4388C2ChipId);
   }
 
   // Short-write forwardRealRx across 0x1002 (byte-25 patch) and 0x1005 (scoMtu byte-9 capture).
@@ -383,7 +383,7 @@ static void testTxShortWritesAndRxBackpressure()
 // 3. TTY close/reopen (resetSession) vs controller power cycle (resetController).
 static void testTtyCloseReopenAndControllerReset()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   // Establish random address, SCO MTU, pending partial ACL TX, active oversized discard, and queued synthetic RX.
@@ -452,7 +452,7 @@ static void testOversizedTxAndRxRecovery()
 
   // 4a. TX exact kTxBufBytes boundary: 2059 B ACL payload (total 2064 B) is forwarded; 2060 B (total 2065 B) is dropped.
   {
-    ErhaiBtHciShim shim;
+    ZhiyuBtHciShim shim;
     shim.resetController();
     std::vector<uint8_t> maxAcl(5u + 2059u, 0x33u);
     maxAcl[0] = 0x02u; maxAcl[1] = 0x40u; maxAcl[2] = 0x00u; maxAcl[3] = 0x0bu; maxAcl[4] = 0x08u;  // 2059 LE
@@ -476,9 +476,9 @@ static void testOversizedTxAndRxRecovery()
   }
 
   // 4b. Multi-chunk oversized TX already buffered in FIFO (> kTxBufBytes, e.g., 3000 B ACL + 16383 B ISO + 12 B ATT MTU Req).
-  // Regression for ErhaiBtHciShim::pullFrame() returning 0 after the first 2064 B discard chunk even when got == want.
+  // Regression for ZhiyuBtHciShim::pullFrame() returning 0 after the first 2064 B discard chunk even when got == want.
   {
-    ErhaiBtHciShim shim;
+    ZhiyuBtHciShim shim;
     shim.resetController();
 
     std::vector<uint8_t> bigAcl(5u + 3000u, 0x55u);
@@ -505,7 +505,7 @@ static void testOversizedTxAndRxRecovery()
 
   // 4c. RX full-MTU ACL (2064 B) split across arbitrary chunks followed immediately by 12 B ATT MTU Response + 0x1002 + 0x1005.
   {
-    ErhaiBtHciShim shim;
+    ZhiyuBtHciShim shim;
     shim.resetController();
     std::vector<uint8_t> bigRxAcl(5u + 2064u, 0x77u);
     bigRxAcl[0] = 0x02u; bigRxAcl[1] = 0x40u; bigRxAcl[2] = 0x20u; bigRxAcl[3] = 0x10u; bigRxAcl[4] = 0x08u;

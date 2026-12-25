@@ -1,7 +1,7 @@
 {
   "copyright": "Copyright © 2026 Leo Zhang",
   "name": "Sm8750XhciHost",
-  "bundle": "org.erhai.driver.Sm8750XhciHost",
+  "bundle": "org.zhiyu.driver.Sm8750XhciHost",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/Sm8750XhciHost/objects.json",
   "start": "_sm8750_xhcihost_start",
@@ -14,7 +14,7 @@
   },
   "personalities": {
     "Sm8750XhciHost on Sm8750UsbHostNub": {
-      "CFBundleIdentifier": "org.erhai.driver.Sm8750XhciHost",
+      "CFBundleIdentifier": "org.zhiyu.driver.Sm8750XhciHost",
       "IOClass": "Sm8750XhciHost",
       "IOProviderClass": "Sm8750UsbHostNub",
       "IONameMatch": "usb-host0",

@@ -304,8 +304,8 @@ static std::vector<uint8_t> leMaskStream()
 static void testLeMask()
 {
   const std::vector<uint8_t> in = leMaskStream();
-  // LE event mask normalization inside ErhaiBtHciShim: 0x101f -> 0x185f when bit 0 set, 0x61a7b/0x1002 untouched.
-  ErhaiBtHciShim shim;
+  // LE event mask normalization inside ZhiyuBtHciShim: 0x101f -> 0x185f when bit 0 set, 0x61a7b/0x1002 untouched.
+  ZhiyuBtHciShim shim;
   shim.resetController();
   size_t off = 0;
   std::vector<uint64_t> froms, tos;

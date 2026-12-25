@@ -2544,15 +2544,15 @@ void adreno830_set_os(const Adreno830Os *table) {osTable=table;}
 Adreno830Device *adreno830_device_for_test(void) {return &g830;}
 #endif
 
-extern "C" uint32_t erhai_gpu_max_mhz(void)
+extern "C" uint32_t zhiyu_gpu_max_mhz(void)
 {
     return g830.oppMax.mhz();
 }
-/* The fused bin's GPU levels in kHz, lowest first, up to erhai_gpu_max_mhz (the thermal cooling states). Returns how many (at most
+/* The fused bin's GPU levels in kHz, lowest first, up to zhiyu_gpu_max_mhz (the thermal cooling states). Returns how many (at most
  * capacity written); 0 before S0 selected the table. Lock-free. */
-extern "C" uint32_t erhai_gpu_levels_khz(uint32_t *khz,uint32_t capacity)
+extern "C" uint32_t zhiyu_gpu_levels_khz(uint32_t *khz,uint32_t capacity)
 {
-    const uint32_t top=erhai_gpu_max_mhz()*1000u;
+    const uint32_t top=zhiyu_gpu_max_mhz()*1000u;
     uint32_t n=0;
     for(uint32_t i=0;top && i<g830.votes.levels;++i)
         if(g830.votes.level[i].khz<=top) {
@@ -2561,17 +2561,17 @@ extern "C" uint32_t erhai_gpu_levels_khz(uint32_t *khz,uint32_t capacity)
         }
     return n;
 }
-extern "C" uint32_t erhai_gpu_irq_control(int value)
+extern "C" uint32_t zhiyu_gpu_irq_control(int value)
 {
     if(value>=0)__atomic_store_n(&runtimeIrqWanted,uint32_t(value),__ATOMIC_RELEASE);
     return __atomic_load_n(&runtimeIrqWanted,__ATOMIC_ACQUIRE);
 }
-extern "C" uint32_t erhai_gpu_irq_active(void)
+extern "C" uint32_t zhiyu_gpu_irq_active(void)
 {
     return g830.irq.attached() && !g830.irq.off() && !g830.irq.polled();
 }
 
-extern "C" uint64_t erhai_gpu_irq_diagnostic(unsigned which)
+extern "C" uint64_t zhiyu_gpu_irq_diagnostic(unsigned which)
 {
     switch(which) {
     case 0:return g830.irq.attached();
@@ -2585,7 +2585,7 @@ extern "C" uint64_t erhai_gpu_irq_diagnostic(unsigned which)
     }
 }
 
-extern "C" void erhai_gpu_gmu_power_state(uint32_t *rpmh_state,uint32_t *gx_pwr_clk)
+extern "C" void zhiyu_gpu_gmu_power_state(uint32_t *rpmh_state,uint32_t *gx_pwr_clk)
 {
     uint32_t rpmh=0xFFu,gx=0x3u;
     if(g830.power_state.accessBegin(false)) {

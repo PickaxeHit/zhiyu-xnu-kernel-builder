@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Host test of HidInput.h (the input port's command parser and line framing) and of the report layouts against the descriptors the
-// HID devices declare (package/ErhaiKeyboard/HidDescriptors.h): every report the parser builds must have the size and report ID
+// HID devices declare (package/ZhiyuKeyboard/HidDescriptors.h): every report the parser builds must have the size and report ID
 // that a walk of the descriptor gives.
-//   c++ -std=c++20 -Wall -Wextra -Werror -I.. -I../../ErhaiKeyboard hid_input_host.cpp -o /tmp/hid_input_host && /tmp/hid_input_host
+//   c++ -std=c++20 -Wall -Wextra -Werror -I.. -I../../ZhiyuKeyboard hid_input_host.cpp -o /tmp/hid_input_host && /tmp/hid_input_host
 #include "HidInput.h"
 #include "HidReports.h"
 #include "UsbHidDescriptors.h"
@@ -16,9 +16,9 @@ static int failures;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
 
 static_assert(kKeyboardReportBytes == 9 && kConsumerReportBytes == 3 && kPointerReportBytes == 7,
-              "report sizes match ErhaiKeyboard HID reports");
-static_assert(erhaikbd::kKeyboardDescriptor[6] == 0x85 && erhaikbd::kKeyboardDescriptor[7] == kReportKeyboard &&
-              kReportConsumer == 0x06, "report IDs match ErhaiKeyboard HidReports.h");
+              "report sizes match ZhiyuKeyboard HID reports");
+static_assert(zhiyukbd::kKeyboardDescriptor[6] == 0x85 && zhiyukbd::kKeyboardDescriptor[7] == kReportKeyboard &&
+              kReportConsumer == 0x06, "report IDs match ZhiyuKeyboard HidReports.h");
 
 // Input report sizes (bytes, the ID byte included when the descriptor uses IDs) by report ID, from a HID 1.11 descriptor walk.
 static std::map<unsigned, unsigned> inputReports(const uint8_t *d, unsigned n)
@@ -47,7 +47,7 @@ static std::map<unsigned, unsigned> inputReports(const uint8_t *d, unsigned n)
 
 static HidCommand parse(const char *s) { return parseHidCommand(s); }
 
-// hid_input_host FILE: every line of FILE must parse (tooling/native/test_sm8750_input.py feeds it what erhai-buttons.py sends).
+// hid_input_host FILE: every line of FILE must parse (tooling/native/test_sm8750_input.py feeds it what zhiyu-buttons.py sends).
 static int parseFile(const char *path)
 {
   FILE *f = std::fopen(path, "r");

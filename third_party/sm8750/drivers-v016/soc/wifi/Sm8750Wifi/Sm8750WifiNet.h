@@ -109,7 +109,7 @@ int sm8750_wifi_net_send(const uint8_t *frame, uint32_t length);
  * Order rules the firmware imposes (the kext enforces them): the pairwise key before the group key (a group key that comes
  * first is held and installed right after the pairwise key's completion); EAPOL_TX only while the state is ASSOCIATED or
  * AUTHORIZED; KEY and AUTHORIZE only while ASSOCIATED or AUTHORIZED. */
-#define SM8750_WIFI_8021X_CONTROL "org.erhai.driver.Sm8750Wifi.8021x"
+#define SM8750_WIFI_8021X_CONTROL "org.zhiyu.driver.Sm8750Wifi.8021x"
 #define SM8750_WIFI_8021X_VERSION 1u
 #define SM8750_WIFI_8021X_MSG_MAX 2048u
 #define SM8750_WIFI_8021X_EAPOL_MAX 1500u   /* an EAPOL PDU, from its version byte on */

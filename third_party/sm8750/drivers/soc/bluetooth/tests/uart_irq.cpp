@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Host tests for ErhaiBtGeniIrqOps and ErhaiBtWakeGate (ASan + UBSan).
+// Host tests for ZhiyuBtGeniIrqOps and ZhiyuBtWakeGate (ASan + UBSan).
 #include "ZhiyuBtUartIrq.h"
 #include <cassert>
 #include <cstdio>
 
 namespace {
 
-using sm8750bt::ErhaiBtGeniIrqOps;
-using sm8750bt::ErhaiBtWakeGate;
+using sm8750bt::ZhiyuBtGeniIrqOps;
+using sm8750bt::ZhiyuBtWakeGate;
 
 static void testGeniSIrqNarrowAndFlush()
 {
@@ -17,10 +17,10 @@ static void testGeniSIrqNarrowAndFlush()
     uint32_t injectRxOnClear = 0;
     uint32_t rd(uint32_t reg)
     {
-      if (reg == ErhaiBtGeniIrqOps::kRegSIrqStatus) return sIrqStatus;
-      if (reg == ErhaiBtGeniIrqOps::kRegSIrqEn) return sIrqEn;
-      if (reg == ErhaiBtGeniIrqOps::kRegRxFifoStatus) return rxFifoStatus;
-      if (reg == ErhaiBtGeniIrqOps::kRegSeIrqEn) {
+      if (reg == ZhiyuBtGeniIrqOps::kRegSIrqStatus) return sIrqStatus;
+      if (reg == ZhiyuBtGeniIrqOps::kRegSIrqEn) return sIrqEn;
+      if (reg == ZhiyuBtGeniIrqOps::kRegRxFifoStatus) return rxFifoStatus;
+      if (reg == ZhiyuBtGeniIrqOps::kRegSeIrqEn) {
         ++seIrqReads;
         return seIrqEn;
       }
@@ -28,30 +28,30 @@ static void testGeniSIrqNarrowAndFlush()
     }
     void wr(uint32_t reg, uint32_t val)
     {
-      if (reg == ErhaiBtGeniIrqOps::kRegSIrqEnClear) {
+      if (reg == ZhiyuBtGeniIrqOps::kRegSIrqEnClear) {
         sIrqEn &= ~val;
         ++sIrqEnClearWrites;
-      } else if (reg == ErhaiBtGeniIrqOps::kRegSIrqEnSet) {
+      } else if (reg == ZhiyuBtGeniIrqOps::kRegSIrqEnSet) {
         sIrqEn |= val;
         ++sIrqEnSetWrites;
-      } else if (reg == ErhaiBtGeniIrqOps::kRegSIrqClear) {
+      } else if (reg == ZhiyuBtGeniIrqOps::kRegSIrqClear) {
         sIrqStatus &= ~val;
         ++sIrqClearWrites;
         if (injectRxOnClear) {
           rxFifoStatus = injectRxOnClear;
           injectRxOnClear = 0;
         }
-      } else if (reg == ErhaiBtGeniIrqOps::kRegSeIrqEn) {
+      } else if (reg == ZhiyuBtGeniIrqOps::kRegSeIrqEn) {
         seIrqEn = val;
       }
     }
-    bool spiLineAsserted() const { return (seIrqEn & ErhaiBtGeniIrqOps::kBitSeSIrqOut) && (sIrqStatus & sIrqEn); }
+    bool spiLineAsserted() const { return (seIrqEn & ZhiyuBtGeniIrqOps::kBitSeSIrqOut) && (sIrqStatus & sIrqEn); }
   };
 
   // Case 1: Polled mode leaves kSCommonIrqs enabled and stale RX_FIFO_LAST latched with empty FIFO.
   // Arming must narrow S_IRQ_EN to RX bits only, clear all stale S_IRQ_STATUS, and keep SPI line quiet.
   MockSe se;
-  const uint32_t kPolledSIrqEn = 0x3eu | 0x3e00u | (1u << 24) | (1u << 25) | ErhaiBtGeniIrqOps::kBitRxIrqs;
+  const uint32_t kPolledSIrqEn = 0x3eu | 0x3e00u | (1u << 24) | (1u << 25) | ZhiyuBtGeniIrqOps::kBitRxIrqs;
   se.sIrqEn = kPolledSIrqEn;
   se.sIrqStatus = (1u << 27) | (1u << 4) | (1u << 10);
   se.rxFifoStatus = 0;
@@ -59,11 +59,11 @@ static void testGeniSIrqNarrowAndFlush()
   bool hasSaved = false;
   auto rd = [&](uint32_t r) { return se.rd(r); };
   auto wr = [&](uint32_t r, uint32_t v) { se.wr(r, v); };
-  assert(ErhaiBtGeniIrqOps::arm(rd, wr, savedEn, hasSaved));
+  assert(ZhiyuBtGeniIrqOps::arm(rd, wr, savedEn, hasSaved));
   assert(hasSaved && savedEn == kPolledSIrqEn);
-  assert(se.sIrqEn == ErhaiBtGeniIrqOps::kBitRxIrqs);
+  assert(se.sIrqEn == ZhiyuBtGeniIrqOps::kBitRxIrqs);
   assert(se.sIrqStatus == 0u);
-  assert(se.seIrqEn == ErhaiBtGeniIrqOps::kBitSeSIrqOut);
+  assert(se.seIrqEn == ZhiyuBtGeniIrqOps::kBitSeSIrqOut);
   assert(!se.spiLineAsserted());
   assert(se.sIrqEnClearWrites == 1u && se.sIrqClearWrites == 1u && se.seIrqReads == 1u);
 
@@ -71,28 +71,28 @@ static void testGeniSIrqNarrowAndFlush()
   se.sIrqStatus = 1u << 27;
   se.rxFifoStatus = 2u;
   assert(se.spiLineAsserted());
-  ErhaiBtGeniIrqOps::maskInIsr(rd, wr);
+  ZhiyuBtGeniIrqOps::maskInIsr(rd, wr);
   assert(se.seIrqEn == 0u && !se.spiLineAsserted() && se.seIrqReads == 2u);
 
   // Disarm restores the original polled S_IRQ_EN mask.
-  ErhaiBtGeniIrqOps::disarm(rd, wr, savedEn, hasSaved);
+  ZhiyuBtGeniIrqOps::disarm(rd, wr, savedEn, hasSaved);
   assert(!hasSaved && se.sIrqEn == kPolledSIrqEn && se.seIrqEn == 0u);
 
   // Case 2: Non-empty FIFO before arm refuses to arm and leaves SE_IRQ_EN untouched.
-  assert(!ErhaiBtGeniIrqOps::arm(rd, wr, savedEn, hasSaved));
+  assert(!ZhiyuBtGeniIrqOps::arm(rd, wr, savedEn, hasSaved));
   assert(!hasSaved && se.seIrqEn == 0u);
 
   // Case 3: Race where RX arrives right as S_IRQ_CLEAR runs -> aborts arm, restores S_IRQ_EN, never enables SE_IRQ_EN.
   se.rxFifoStatus = 0u;
   se.sIrqStatus = 1u << 26;
   se.injectRxOnClear = 1u;
-  assert(!ErhaiBtGeniIrqOps::arm(rd, wr, savedEn, hasSaved));
+  assert(!ZhiyuBtGeniIrqOps::arm(rd, wr, savedEn, hasSaved));
   assert(!hasSaved && se.seIrqEn == 0u && se.sIrqEn == kPolledSIrqEn);
 }
 
 static void testWakeGateRaceFree()
 {
-  ErhaiBtWakeGate gate;
+  ZhiyuBtWakeGate gate;
   int wakes = 0, arms = 0, asserts = 0, unlocks = 0, blocks = 0, locks = 0, clears = 0, disarms = 0;
   bool armOk = true, rxReady = false, kickInArm = false, kickInAssert = false, rxInAssert = false;
   auto reset = [&] {

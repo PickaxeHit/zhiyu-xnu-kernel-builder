@@ -16,7 +16,7 @@
 // and one for the GPU, for when either votes one of these resources.
 //
 // The words (defined by Sm8750Gpu in board/Sm8750Gpu.cpp next to sm8750_scm_owner and the WCN rails' words, for the same reason:
-// Sm8750Gpu links before every user, whose descriptors name org.erhai.driver.Sm8750Gpu as a library, so the KC resolves every import
+// Sm8750Gpu links before every user, whose descriptors name org.zhiyu.driver.Sm8750Gpu as a library, so the KC resolves every import
 // to that one copy):
 //   sm8750_mm_votes_owner      0 free, else the holder's tag (Sm8750MmTagVideo "VIDE", Sm8750MmTagCamera "CAM1": their DRV-2 tags)
 //   sm8750_mm_votes[32]        need[r][c] at 4 r + c: client c's need of resource r (a rail: the vlvl, 0 = none; MM1: the BCM command

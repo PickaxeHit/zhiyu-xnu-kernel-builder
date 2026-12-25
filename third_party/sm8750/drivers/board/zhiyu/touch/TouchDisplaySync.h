@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// NativeGopDisplay IOMFBUUID reader and ErhaiTouchScreenHID / IOHIDEventService displayUUID sync helper.
-#ifndef ERHAI_TOUCH_DISPLAY_SYNC_H
-#define ERHAI_TOUCH_DISPLAY_SYNC_H
+// NativeGopDisplay IOMFBUUID reader and ZhiyuTouchScreenHID / IOHIDEventService displayUUID sync helper.
+#ifndef ZHIYU_TOUCH_DISPLAY_SYNC_H
+#define ZHIYU_TOUCH_DISPLAY_SYNC_H
 
 #include <IOKit/IOLib.h>
 #include <IOKit/IOLocks.h>
@@ -10,7 +10,7 @@
 #include <string.h>
 #include "TouchScreenHid.h"
 
-namespace erhaitouch {
+namespace zhiyutouch {
 
 inline bool readDisplayUuid(IOService *display, char *out, size_t size) {
     if (!display || !out || !size) return false;
@@ -22,7 +22,7 @@ inline bool readDisplayUuid(IOService *display, char *out, size_t size) {
     return ok;
 }
 
-// Updates displayUUID on an already-published ErhaiTouchScreenHID and (if attached) its child IOHIDEventService.
+// Updates displayUUID on an already-published ZhiyuTouchScreenHID and (if attached) its child IOHIDEventService.
 // Returns 1 if the child event service holds an OSString displayUUID after the update, 0 if setting it failed,
 // or -1 if no event service is attached yet.
 inline int updateScreenDisplayUuid(IOService *screen, IOService *eventService, const char *uuid) {
@@ -76,6 +76,6 @@ struct DisplayUuidLatch {
     }
 };
 
-}  // namespace erhaitouch
+}  // namespace zhiyutouch
 
 #endif

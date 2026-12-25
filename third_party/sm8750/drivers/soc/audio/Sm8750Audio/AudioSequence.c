@@ -272,7 +272,7 @@ void ar_speaker_defaults(ArSpeakerPlan *p)
     for (unsigned i = 0; i < sizeof *p; ++i) ((uint8_t *)p)[i] = 0;
     ar_sm8750_tdm(&p->tdm);
     p->stream.rate = 48000; p->stream.bits = 16; p->stream.channels = 4;
-    p->slots.rate = 48000; p->slots.bits = 32; p->slots.channels = ERHAI_AUDIO_TDM_SLOTS;
+    p->slots.rate = 48000; p->slots.bits = 32; p->slots.channels = ZHIYU_AUDIO_TDM_SLOTS;
     p->stream_id = 0x1001;
 }
 

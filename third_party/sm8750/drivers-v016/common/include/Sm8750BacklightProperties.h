@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // The registry properties by which CoreBrightness and WindowServer take a service for the built-in display's backlight.
-// CoreBrightness interface adapted from Leo Zhang's ErhaiBacklight, lenzhang/UniXNU-xiaomipad8pro
+// CoreBrightness interface adapted from Leo Zhang's ZhiyuBacklight, lenzhang/UniXNU-xiaomipad8pro
 // 3365412ecd7bfe63fd7a7c83e309a25c8bec6119.
 #pragma once
 #include <IOKit/IOService.h>
@@ -60,7 +60,7 @@ inline bool publish(IOService &service, const Range &r, uint32_t level, uint32_t
   return params.range("brightness", r.level[0], r.level[1], level) &&
          params.range("BrightnessMilliNits", milli(r.nits[0]), milli(r.nits[2]), milli(nits)) && params.commit("IODisplayParameters");
 }
-// No force-brightness-control, as on the Apple silicon backlight nodes: brightness arrives with the swap (ErhaiBacklightNits), and
+// No force-brightness-control, as on the Apple silicon backlight nodes: brightness arrives with the swap (ZhiyuBacklightNits), and
 // WindowServer's sandbox allows brightness-nits only on AppleARMBacklight.
 inline bool publishCalibration(IOService &service, const Range &r)
 {

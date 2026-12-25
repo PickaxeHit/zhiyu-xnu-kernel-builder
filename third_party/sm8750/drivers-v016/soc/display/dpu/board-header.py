@@ -97,7 +97,7 @@ def generate(board):
     builtin_product_id = int.from_bytes(builtin_ascii, 'little')
 
     lines = ['// SPDX-License-Identifier: BSD-2-Clause-Patent', '#pragma once',
-             '#include <stdint.h>', f'#define ERHAI_DPU_PANEL_NAME {json.dumps(panel["model"])}',
+             '#include <stdint.h>', f'#define ZHIYU_DPU_PANEL_NAME {json.dumps(panel["model"])}',
              f'#define SM8750_DPU_COMMAND_PANEL {int(command)}', *external(display, links), 'namespace sm8750dpu {']
     lines.append(f'constexpr unsigned kPanelLinks = {links};')
     lines.append(f'constexpr bool kPanelCommand = {"true" if command else "false"};')

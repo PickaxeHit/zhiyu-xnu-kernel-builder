@@ -3,12 +3,12 @@
 // rules follow qcom_battmgr.c at yzddmr6/linux-sm8750@923afcd8b90b: the
 // adapter type is USB property 7 (USB_ADAP_TYPE), never property 6, and the
 // Type-C partner's PD capabilities are the stronger evidence for a fixed PDO
-// or a PPS APDO (erhai_pps_apdo_current).
+// or a PPS APDO (zhiyu_pps_apdo_current).
 #pragma once
 #include <stdint.h>
 #include "ChargePump.h"
 
-namespace erhaipower {
+namespace zhiyupower {
 struct Facts {
     struct {
         bool known = false;
@@ -59,7 +59,7 @@ struct Source {
 
 // A PPS APDO must cover the pumps' whole request range: from twice the
 // lowest cell voltage plus 100 mV (2 * 3300 + 100) up to 9.9 V, the top of
-// the 2:1 walk (erhai_pps.c pps_source_limit, pps_cp_max_volt_mv). Of those,
+// the 2:1 walk (zhiyu_pps.c pps_source_limit, pps_cp_max_volt_mv). Of those,
 // the one with the most current; the pumps take 5 A at most.
 constexpr uint32_t ppsLowMv = 6700, ppsHighMv = 9900, ppsPumpsMa = 5000;
 

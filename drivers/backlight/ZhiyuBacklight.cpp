@@ -3,7 +3,7 @@
 // Hardware verified against lenovo-zhiyu.dts & aw99706.c:
 //   - Master AW99706 (0x76): QUP2 SE2 (i2c10), TLMM GPIO 8 (SDA), GPIO 9 (SCL), HWEN GPIO 88
 //   - Slave  AW99706 (0x76): QUP2 SE0 (i2c8),  TLMM GPIO 0 (SDA), GPIO 1 (SCL), shares HWEN GPIO 88
-// Exposes the ErhaiBacklight service contract so NativeGopDisplay + CoreBrightness brightness slider
+// Exposes the ZhiyuBacklight service contract so NativeGopDisplay + CoreBrightness brightness slider
 // and display sleep/wake work natively without userspace daemons.
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOLib.h>

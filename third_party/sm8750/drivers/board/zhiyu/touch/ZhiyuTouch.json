@@ -1,9 +1,9 @@
 {
   "copyright": "Copyright © 2026 Leo Zhang; Copyright © 2026 macOS-DroidVM contributors",
-  "name": "ErhaiTouch",
-  "bundle": "org.erhai.driver.ErhaiTouch",
+  "name": "ZhiyuTouch",
+  "bundle": "org.zhiyu.driver.Touch",
   "version": "1.0.0",
-  "objects": "@OUT@/native-kexts/ErhaiTouch/objects.json",
+  "objects": "@OUT@/native-kexts/ZhiyuTouch/objects.json",
   "start": "_native_kext_start",
   "stop": "_native_kext_stop",
   "libraries": {
@@ -14,19 +14,19 @@
     "com.apple.kpi.mach": "18.0.0",
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
-    "org.erhai.driver.Sm8750Gpu": "1.0.0",
-    "org.erhai.driver.Sm8750Thermal": "1.0.0"
+    "org.zhiyu.driver.Sm8750Gpu": "1.0.0",
+    "org.zhiyu.driver.Sm8750Thermal": "1.0.0"
   },
   "personalities": {
-    "ErhaiTouch": {
-      "CFBundleIdentifier": "org.erhai.driver.ErhaiTouch",
-      "IOClass": "ErhaiTouchHID",
+    "ZhiyuTouch": {
+      "CFBundleIdentifier": "org.zhiyu.driver.Touch",
+      "IOClass": "ZhiyuTouchHID",
       "IOProviderClass": "IOResources",
       "IOProbeScore": 100,
-      "IOMatchCategory": "ErhaiTouch",
+      "IOMatchCategory": "ZhiyuTouch",
       "IOResourceMatch": "IOConsoleUsersSeed"
     },
-    "ErhaiStylusHIDEventDriver": {
+    "ZhiyuStylusHIDEventDriver": {
       "CFBundleIdentifier": "com.apple.iokit.IOHIDFamily",
       "IOClass": "IOHIDEventDriver",
       "IOProviderClass": "IOHIDInterface",
@@ -34,7 +34,7 @@
       "ProductID": 20565,
       "IOProbeScore": 3000
     },
-    "ErhaiTouchScreenEventDriver": {
+    "ZhiyuTouchScreenEventDriver": {
       "CFBundleIdentifier": "com.apple.iokit.IOHIDFamily",
       "IOClass": "IOHIDEventDriver",
       "IOProviderClass": "IOHIDInterface",
@@ -47,7 +47,7 @@
   },
   "vtable": [
     {
-      "class": "ErhaiStylusHID",
+      "class": "ZhiyuStylusHID",
       "base": "IOHIDDevice",
       "base_kext": "com.apple.iokit.IOHIDFamily",
       "slots": 334,
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "class": "ErhaiTouchScreenHID",
+      "class": "ZhiyuTouchScreenHID",
       "base": "IOHIDDevice",
       "base_kext": "com.apple.iokit.IOHIDFamily",
       "slots": 334,

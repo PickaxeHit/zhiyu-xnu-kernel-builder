@@ -3,7 +3,7 @@
 #include <kern/thread_call.h>
 #include "AudioSequence.h"
 #include "HardwareJobs.h"
-namespace erhai {
+namespace zhiyu {
 namespace {
 thread_call_t work;
 IOLock *lock;

@@ -3,7 +3,7 @@
 //   - the protocol alone: take/give, nesting, the counts, the interrupt mask balanced, the bound's take-over, a lost hold;
 //   - the primitives against one channel: the command word, the byte packing, the retries outside the hold, the drain after a
 //     timeout inside it, a denied read final, readStable;
-//   - concurrency: threads that each run one kext's own accessor (Sm8750Wifi's, Sm8750Power's and ErhaiButtons's SpmiObserver.h,
+//   - concurrency: threads that each run one kext's own accessor (Sm8750Wifi's, Sm8750Power's and ZhiyuButtons's SpmiObserver.h,
 //     Sm8750Thermal's PmicAdc.h Bus, Sm8750Torch's TorchCore.h write) at once against a model of the arbiter with one command engine
 //     per EE: a command stored while another is in flight is dropped, and every observer channel shows the engine's last read data
 //     (the two failures of the 2026-11-12/13 probes: an error status, and "ok" with another register's value). Without the lock

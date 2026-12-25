@@ -81,7 +81,7 @@ struct FakeTouchHw {
 
 int main()
 {
-    using namespace erhaitouch;
+    using namespace zhiyutouch;
 
     // 1. Boot signature & recovery frame verification.
     {

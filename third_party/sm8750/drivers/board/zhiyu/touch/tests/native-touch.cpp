@@ -14,10 +14,10 @@
 #include <utility>
 #include <vector>
 
-using namespace erhaitouch;
+using namespace zhiyutouch;
 
-static constexpr int32_t kPanelW = int32_t(erhaitouchboard::panel_width);
-static constexpr int32_t kPanelH = int32_t(erhaitouchboard::panel_height);
+static constexpr int32_t kPanelW = int32_t(zhiyutouchboard::panel_width);
+static constexpr int32_t kPanelH = int32_t(zhiyutouchboard::panel_height);
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)

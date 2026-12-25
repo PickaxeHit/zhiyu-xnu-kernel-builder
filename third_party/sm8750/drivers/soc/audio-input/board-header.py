@@ -9,7 +9,7 @@ import tomllib
 board = tomllib.loads(Path(sys.argv[1]).read_text())
 mic = board['audio']['capture']
 lines = ['// SPDX-License-Identifier: BSD-2-Clause-Patent', '#pragma once',
-         'namespace erhai::micboard {',
+         'namespace zhiyu::micboard {',
          f"constexpr unsigned tlmm = {board['audio']['tlmm']:#x};"]
 for key, value in mic.items():
     if key == 'paths':

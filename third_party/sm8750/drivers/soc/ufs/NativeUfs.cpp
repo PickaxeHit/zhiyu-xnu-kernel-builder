@@ -186,7 +186,7 @@ static void cacheClean (const void *start, size_t length)
 }
 
 // Origin: https://github.com/xuqian-git/UniXNU-erhai @ c18858bb442308cd6ed5dcf8539fb82e8ecb8fb1, drivers/NativeUfs/NativeUfs.cpp
-// qian, 2026-10-23: NativeUfs: erhai UFS reads work (identity stage-1 SMMU context, Hibern8 exit)
+// qian, 2026-10-23: NativeUfs: zhiyu UFS reads work (identity stage-1 SMMU context, Hibern8 exit)
 static void configureStorageStream (uint16_t stream, OSSharedPtr<IOMemoryMap> &keep, uint32_t *report,
                               uint64_t dma, uint64_t bytes)
 {
@@ -432,14 +432,14 @@ static void hostPowerLog (const char *format, ...)
 {
   va_list ap;
   va_start (ap, format);
-  erhai_log::vlogf ("NativeUfs: ", format, ap);
+  zhiyu_log::vlogf ("NativeUfs: ", format, ap);
   va_end (ap);
 }
 // The root disk cannot come back: say so on the console first (the mailbox keeps it), then a panic rather than a system that hangs on
 // its next file access.
 static void hostPowerPanic (const char *text)
 {
-  erhai_log::logLine ("NativeUfs: ", text);
+  zhiyu_log::logLine ("NativeUfs: ", text);
   IOSleep (200);
   panic ("NativeUfs: %s", text);
 }
@@ -1629,7 +1629,7 @@ static void powerClockLine (const char *when)
 {
   if (!gPowerGcc) return;
   const auto r = [] (unsigned offset) { return read32 (gPowerGcc, offset - 0x77000); };
-  erhai_log::logf ("NativeUfs: ",
+  zhiyu_log::logf ("NativeUfs: ",
                    "%s: UFS clocks/GDSCs (gated %u, gdsc-sleep=%u): GDSC %08x/%08x, PHY GDSC %08x/%08x, AXI %08x, "
                    "AHB %08x, UniPro %08x, ICE %08x, TX symbol 0 %08x, RX symbol 0/1 %08x/%08x, PHY aux %08x, aggre AXI %08x", when,
                    ufs_sleep_clocks::gatedCount (gPowerClockState), gGdscSleepArg == 1 ? 1u : 0u,
@@ -1699,7 +1699,7 @@ void NativeUfs::cancelSleep (void)
     const IOReturn r = sm8750power::cancelSystemSleep ("NativeUfs", why);
     if (r == kIOReturnSuccess) ++gCancels;
     else ++gCancelRefusals;
-    erhai_log::logf ("NativeUfs: ",
+    zhiyu_log::logf ("NativeUfs: ",
                      "power: suspend %u aborted (%s): asked the kernel to cancel this sleep (native-ufs-suspend-cancel=1): %s "
                      "(%u cancelled, %u refused)", gPower.suspends, why,
                      r == kIOReturnSuccess ? "cancelled, nothing is suspended" : r == kIOReturnUnsupported ?

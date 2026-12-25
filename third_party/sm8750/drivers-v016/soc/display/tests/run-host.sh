@@ -8,10 +8,10 @@ WARN="-Wall -Wextra -Werror"
 SAN="${SAN_FLAGS--fsanitize=address,undefined -fno-sanitize-recover=all}"
 FLAGS="$WARN $SAN -Idrivers/soc/gpu -Idrivers/common/include"
 
-python3 drivers/soc/display/dpu/board-header.py boards/erhai/board.toml "$OUT/ErhaiDpuBoard.h"
+python3 drivers/soc/display/dpu/board-header.py boards/zhiyu/board.toml "$OUT/ZhiyuDpuBoard.h"
 
 if [ -f "drivers/soc/display/tests/board-limits.py" ]; then
-  python3 drivers/soc/display/tests/board-limits.py "$OUT/ErhaiDpuBoard.h"
+  python3 drivers/soc/display/tests/board-limits.py "$OUT/ZhiyuDpuBoard.h"
 fi
 
 $CXX_BIN -std=c++20 -O1 $FLAGS -I"drivers/soc/display/NativeGopDisplay" \
@@ -147,7 +147,7 @@ $CXX_BIN -std=c++20 -O1 $FLAGS -I"$OUT" -I"drivers/soc/display/Sm8750Dpu" \
 ASAN_OPTIONS=detect_leaks=0 "$OUT/external_host"
 
 mkdir -p "$OUT/command-panel"
-python3 drivers/soc/display/dpu/board-header.py drivers/soc/display/tests/command-panel/board.toml "$OUT/command-panel/ErhaiDpuBoard.h"
+python3 drivers/soc/display/dpu/board-header.py drivers/soc/display/tests/command-panel/board.toml "$OUT/command-panel/ZhiyuDpuBoard.h"
 $CXX_BIN -std=c++20 -O1 $FLAGS -I"$OUT/command-panel" -I"drivers/soc/display/Sm8750Dpu" \
   "drivers/soc/display/Sm8750Dpu/tests/dpu_command_host.cpp" -o "$OUT/dpu_command_host"
 "$OUT/dpu_command_host"

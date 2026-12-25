@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
-using namespace erhaipower;
+using namespace zhiyupower;
 
 namespace {
 

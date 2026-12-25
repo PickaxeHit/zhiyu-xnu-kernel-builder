@@ -1,9 +1,9 @@
 {
   "copyright": "Copyright © 2026 UniXNU contributors; Copyright © 2026 Leo Zhang",
-  "name": "ErhaiPower",
-  "bundle": "org.erhai.driver.ErhaiPower",
+  "name": "ZhiyuPower",
+  "bundle": "org.zhiyu.driver.Power",
   "version": "1.0.0",
-  "objects": "@OUT@/native-kexts/ErhaiPower/objects.json",
+  "objects": "@OUT@/native-kexts/ZhiyuPower/objects.json",
   "start": "_native_kext_start",
   "stop": "_native_kext_stop",
   "libraries": {
@@ -13,15 +13,15 @@
     "com.apple.kpi.mach": "18.0.0",
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
-    "org.erhai.driver.ErhaiAdsp": "1.0.0"
+    "org.zhiyu.driver.Adsp": "1.0.0"
   },
   "personalities": {
-    "ErhaiPower": {
-      "CFBundleIdentifier": "org.erhai.driver.ErhaiPower",
-      "IOClass": "ErhaiPower",
-      "IOProviderClass": "ErhaiAdsp",
+    "ZhiyuPower": {
+      "CFBundleIdentifier": "org.zhiyu.driver.Power",
+      "IOClass": "ZhiyuPower",
+      "IOProviderClass": "ZhiyuAdsp",
       "IOProbeScore": 100,
-      "IOMatchCategory": "ErhaiPower"
+      "IOMatchCategory": "ZhiyuPower"
     }
   }
 }

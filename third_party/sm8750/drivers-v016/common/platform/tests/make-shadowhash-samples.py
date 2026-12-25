@@ -57,14 +57,14 @@ PICTURE = hashlib.shake_256(b'jpegphoto').digest(3000)
 USER = shadow(b'secret', SALT, 1000)
 samples = {
     # The image's account as image/seed_settings.py writes it: 100000 rounds.
-    'Seed': record('erhai', UID, shadow(b'secret', SALT, 100000)),
-    'User': record('erhai', UID, USER),
+    'Seed': record('zhiyu', UID, shadow(b'secret', SALT, 100000)),
+    'User': record('zhiyu', UID, USER),
     # After an administrator reset ("changed"): opendirectoryd's two entries and a picture.
-    'Reset': record('erhai', UID, shadow(b'changed', bytes(range(32, 64)), 1000, srp=True),
+    'Reset': record('zhiyu', UID, shadow(b'changed', bytes(range(32, 64)), 1000, srp=True),
                     dict(jpegphoto=[PICTURE], passwordpolicyoptions=[plistlib.dumps({}, fmt=plistlib.FMT_BINARY)])),
     'Other': record('other', 502, shadow(b'other', bytes(range(64, 96)), 1000)),
     'Root': plistlib.dumps(dict(name=['root'], uid=['0'], passwd=['*'], home=['/var/root']), fmt=plistlib.FMT_BINARY),
-    'NoShadow': record('erhai', UID),
+    'NoShadow': record('zhiyu', UID),
 }
 good = samples['User']
 offset_size, ref_size, count, top, table = trailer(good)
@@ -81,24 +81,24 @@ bad = {
     'Table': patch_trailer(good, table=len(good)),
     'ObjectPastTable': patch_offset(good, top, table),
     'DataLength': good[:inner_marker + 2] + b'\xff\xff' + good[inner_marker + 4:],
-    'ShadowNotArray': record('erhai', UID, extra=dict(ShadowHashData=USER)),
-    'ShadowTwo': record('erhai', UID, extra=dict(ShadowHashData=[USER, USER])),
-    'ShadowString': record('erhai', UID, extra=dict(ShadowHashData=['not a list'])),
-    'InnerTruncated': record('erhai', UID, USER[:-1]),
-    'InnerTooLarge': record('erhai', UID, plistlib.dumps(
+    'ShadowNotArray': record('zhiyu', UID, extra=dict(ShadowHashData=USER)),
+    'ShadowTwo': record('zhiyu', UID, extra=dict(ShadowHashData=[USER, USER])),
+    'ShadowString': record('zhiyu', UID, extra=dict(ShadowHashData=['not a list'])),
+    'InnerTruncated': record('zhiyu', UID, USER[:-1]),
+    'InnerTooLarge': record('zhiyu', UID, plistlib.dumps(
         {'SALTED-SHA512-PBKDF2': plistlib.loads(USER)['SALTED-SHA512-PBKDF2'], 'padding': bytes(4096)},
         fmt=plistlib.FMT_BINARY)),
-    'EntryArray': record('erhai', UID, plistlib.dumps(
+    'EntryArray': record('zhiyu', UID, plistlib.dumps(
         {'SALTED-SHA512-PBKDF2': [plistlib.loads(USER)['SALTED-SHA512-PBKDF2']]}, fmt=plistlib.FMT_BINARY)),
-    'NoEntry': record('erhai', UID, plistlib.dumps({'SALTED-SHA512': bytes(68)}, fmt=plistlib.FMT_BINARY)),
-    'Entropy127': record('erhai', UID, shadow(b'secret', SALT, 1000, entropy=bytes(127))),
-    'Entropy129': record('erhai', UID, shadow(b'secret', SALT, 1000, entropy=bytes(129))),
-    'Salt31': record('erhai', UID, shadow(b'secret', SALT, 1000, salt=SALT[:31])),
-    'Iterations0': record('erhai', UID, shadow(b'secret', SALT, 1000, iterations=0)),
-    'IterationsHigh': record('erhai', UID, shadow(b'secret', SALT, 1000, iterations=10000001)),
-    'IterationsWide': record('erhai', UID, shadow(b'secret', SALT, 1000, iterations=2 ** 63)),
-    'IterationsString': record('erhai', UID, shadow(b'secret', SALT, 1000, iterations='1000')),
-    'UidArray': record('erhai', UID, USER, dict(uid=[str(UID), '0'])),
+    'NoEntry': record('zhiyu', UID, plistlib.dumps({'SALTED-SHA512': bytes(68)}, fmt=plistlib.FMT_BINARY)),
+    'Entropy127': record('zhiyu', UID, shadow(b'secret', SALT, 1000, entropy=bytes(127))),
+    'Entropy129': record('zhiyu', UID, shadow(b'secret', SALT, 1000, entropy=bytes(129))),
+    'Salt31': record('zhiyu', UID, shadow(b'secret', SALT, 1000, salt=SALT[:31])),
+    'Iterations0': record('zhiyu', UID, shadow(b'secret', SALT, 1000, iterations=0)),
+    'IterationsHigh': record('zhiyu', UID, shadow(b'secret', SALT, 1000, iterations=10000001)),
+    'IterationsWide': record('zhiyu', UID, shadow(b'secret', SALT, 1000, iterations=2 ** 63)),
+    'IterationsString': record('zhiyu', UID, shadow(b'secret', SALT, 1000, iterations='1000')),
+    'UidArray': record('zhiyu', UID, USER, dict(uid=[str(UID), '0'])),
 }
 
 print('// SPDX-License-Identifier: BSD-2-Clause-Patent')

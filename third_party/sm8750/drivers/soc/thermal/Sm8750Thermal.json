@@ -1,7 +1,7 @@
 {
   "copyright": "Copyright © 2026 Leo Zhang",
   "name": "Sm8750Thermal",
-  "bundle": "org.erhai.driver.Sm8750Thermal",
+  "bundle": "org.zhiyu.driver.Sm8750Thermal",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/Sm8750Thermal/objects.json",
   "start": "_native_kext_start",
@@ -13,11 +13,11 @@
     "com.apple.kpi.mach": "18.0.0",
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
-    "org.erhai.driver.Sm8750Gpu": "1.0.0"
+    "org.zhiyu.driver.Sm8750Gpu": "1.0.0"
   },
   "personalities": {
     "Sm8750Thermal": {
-      "CFBundleIdentifier": "org.erhai.driver.Sm8750Thermal",
+      "CFBundleIdentifier": "org.zhiyu.driver.Sm8750Thermal",
       "IOClass": "Sm8750Thermal",
       "IOProviderClass": "IOPlatformExpertDevice",
       "IOProbeScore": 100,

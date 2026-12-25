@@ -99,13 +99,13 @@ def build_userland(sdk: Path, work: Path, toolchain: Path) -> Path:
     vs_drv = DRIVERS / "soc/video"
     vs_work = work / "video-service"
     vs_work.mkdir(parents=True, exist_ok=True)
-    (vs_work / "ErhaiVideoBoard.h").write_text(
+    (vs_work / "ZhiyuVideoBoard.h").write_text(
         "#pragma once\n"
-        "#define ERHAI_VIDEO_CARVEOUT_BASE 0x9c300000ULL\n"
-        "#define ERHAI_VIDEO_CARVEOUT_SIZE 0x800000ULL\n"
-        '#define ERHAI_VIDEO_FIRMWARE_PATH "Sm8750Video/vpu35_4v.mbn"\n'
-        "#define ERHAI_VIDEO_FIRMWARE_SIZE 2409160u\n"
-        '#define ERHAI_VIDEO_FIRMWARE_SHA256 "523468f5bc86"\n'
+        "#define ZHIYU_VIDEO_CARVEOUT_BASE 0x9c300000ULL\n"
+        "#define ZHIYU_VIDEO_CARVEOUT_SIZE 0x800000ULL\n"
+        '#define ZHIYU_VIDEO_FIRMWARE_PATH "Sm8750Video/vpu35_4v.mbn"\n'
+        "#define ZHIYU_VIDEO_FIRMWARE_SIZE 2409160u\n"
+        '#define ZHIYU_VIDEO_FIRMWARE_SHA256 "523468f5bc86"\n'
     )
     inv_tool = vs_work / "video-service-inventory"
     run([cxx, "-std=c++17", "-O1", "-I", str(vs_work), "-I", str(vs_drv), "-I", str(vs_drv / "vt"),

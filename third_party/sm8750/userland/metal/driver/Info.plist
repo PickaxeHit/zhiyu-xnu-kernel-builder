@@ -6,7 +6,7 @@
 	<key>CFBundleExecutable</key>
 	<string>TurnipMetal</string>
 	<key>CFBundleIdentifier</key>
-	<string>org.erhai.TurnipMetal</string>
+	<string>org.zhiyu.TurnipMetal</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>

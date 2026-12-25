@@ -253,7 +253,7 @@ void installUsers(const std::vector<uint8_t> &record)
     gFiles[kUsers + "/root.plist"] = MockFile{sample("Root")};
     gFiles[kUsers + "/_www.plist"] = MockFile{sample("User")};
     gFiles[kUsers + "/other.plist"] = MockFile{sample("Other")};
-    gFiles[kUsers + "/erhai.plist"] = MockFile{record};
+    gFiles[kUsers + "/zhiyu.plist"] = MockFile{record};
 }
 
 // Lock state from selector 7 and from the DER of 17 and 35, which must agree.
@@ -622,13 +622,13 @@ int main()
         installUsers(sample("NoShadow"));
         assert(unlockDevice(lw, -3, "secret") == kIOReturnNotPermitted);
         installUsers(sample("User"));
-        gFiles[kUsers + "/erhai.plist"].uid = 501;
+        gFiles[kUsers + "/zhiyu.plist"].uid = 501;
         assert(unlockDevice(lw, -3, "secret") == kIOReturnNotPermitted);
         installUsers(sample("User"));
-        gFiles[kUsers + "/erhai.plist"].mode = 0620;
+        gFiles[kUsers + "/zhiyu.plist"].mode = 0620;
         assert(unlockDevice(lw, -3, "secret") == kIOReturnNotPermitted);
         installUsers(sample("User"));
-        gFiles[kUsers + "/erhai.plist"].bytes.resize(kMaxRecordBytes + 1);
+        gFiles[kUsers + "/zhiyu.plist"].bytes.resize(kMaxRecordBytes + 1);
         assert(unlockDevice(lw, -3, "secret") == kIOReturnNotPermitted);
         installUsers(sample("User"));
         gFiles[kUsers + "/twin.plist"] = MockFile{sample("User")};

@@ -903,7 +903,7 @@ def open_kernelcache(kc_path):
     """Open KC.bin using builder's fileset_kc if available, else the built-in FilesetKernelcache."""
     raw = Path(kc_path).read_bytes()
     candidates = []
-    env_tree = os.environ.get('ERHAI_K27_TREE')
+    env_tree = os.environ.get('ZHIYU_K27_TREE')
     if env_tree:
         candidates.append(Path(env_tree) / 'scripts')
     candidates.append(Path.cwd() / 'scripts')

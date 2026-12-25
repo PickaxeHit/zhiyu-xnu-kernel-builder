@@ -72,7 +72,7 @@ int main()
         Array controls;
         const uint32_t scope = input ? tag("inpt") : tag("outp");
         const uint32_t source = input ? tag("imic") : tag("ispk");
-        erhai_audio_add_data_source<Dictionary, Number, String>(&controls, 3, input, &readOnly,
+        zhiyu_audio_add_data_source<Dictionary, Number, String>(&controls, 3, input, &readOnly,
             [](Dictionary *d, const char *key, uint32_t value) {
                 Number n{value};
                 return d->setObject(key, &n);

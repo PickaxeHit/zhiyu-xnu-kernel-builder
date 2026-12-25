@@ -54,7 +54,7 @@ struct ccrng_state;
 using ccec_const_cp_t = const struct ccec_cp *;
 using ccec_full_ctx_t = void *;
 using ccec_pub_ctx_t = void *;
-#ifndef ERHAI_HOST_TEST
+#ifndef ZHIYU_HOST_TEST
 struct cckem_info;
 struct cckem_full_ctx {
     const struct cckem_info *info;
@@ -78,7 +78,7 @@ int ccec_sign(ccec_full_ctx_t key, size_t digest_len, const uint8_t *digest,
               size_t *sig_len, uint8_t *sig, struct ccrng_state *rng);
 int ccecdh_compute_shared_secret(ccec_full_ctx_t priv, ccec_pub_ctx_t pub,
                                  size_t *out_len, uint8_t *out, struct ccrng_state *rng);
-#ifndef ERHAI_HOST_TEST
+#ifndef ZHIYU_HOST_TEST
 const struct cckem_info *cckem_kyber768(void);
 const struct cckem_info *cckem_kyber1024(void);
 const struct cckem_info *cckem_mlkem768(void);
@@ -106,7 +106,7 @@ size_t cckem_privkey_nbytes_info(const struct cckem_info *info);
 #endif
 }
 
-namespace erhai_aks {
+namespace zhiyu_aks {
 constexpr uint32_t kSelCreateBag = 2, kSelSaveBag = 3, kSelUnloadBag = 4, kSelSetSystem = 5, kSelLoadBag = 6;
 constexpr uint32_t kSelLockState = 7, kSelWrapKey = 10, kSelUnwrapKey = 11, kSelUnlockBag = 12, kSelLockBag = 13;
 constexpr uint32_t kSelGetSystem = 14, kSelDeviceState = 17, kSelBagUuid = 23, kSelExtendedDeviceState = 35;
@@ -2494,8 +2494,8 @@ bool hasEntitlement(task_t task, const char *name)
         value->release();
     return ok;
 }
-}  // namespace erhai_aks
-using namespace erhai_aks;
+}  // namespace zhiyu_aks
+using namespace zhiyu_aks;
 
 class AppleKeyStoreUserClient final : public IOUserClient {
     OSDeclareDefaultStructors(AppleKeyStoreUserClient)

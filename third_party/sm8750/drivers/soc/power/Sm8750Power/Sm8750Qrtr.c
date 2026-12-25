@@ -35,7 +35,7 @@ static uint32_t gStage, gRequests, gAnswers;
  * went up (a new generation each: the charger is back on its defaults). Read by Sm8750Power from another thread. */
 static volatile uint32_t gPdState, gPdUps;
 static uint8_t gChargerChanged;
-extern void erhai_adsp_charger_domain(uint32_t state, uint32_t generation);
+extern void zhiyu_adsp_charger_domain(uint32_t state, uint32_t generation);
 static uint32_t gNotifierNode, gNotifierPort;
 static uint8_t gRegistered;
 static uint16_t gTxn = 1;
@@ -180,7 +180,7 @@ static void deliverAndUnlock(IOLock *lock)
     const uint32_t domain_state = gPdState, domain_generation = gPdUps;
     gChargerChanged = 0;
     IOLockUnlock(lock);
-    if (domain_changed) erhai_adsp_charger_domain(domain_state, domain_generation);
+    if (domain_changed) zhiyu_adsp_charger_domain(domain_state, domain_generation);
     for (unsigned i = 0; i < n; ++i) {
         const QrtrPortEvent *e = &events[i];
         IOLog("Sm8750Power: qrtr: port %u: its service %s %u:%u (instance %#x, generation %u)\n", e->number, e->up ? "is at" : "left",

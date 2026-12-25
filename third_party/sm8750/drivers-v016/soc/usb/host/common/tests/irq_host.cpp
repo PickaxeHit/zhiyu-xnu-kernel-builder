@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Host tests of package/common/Sm8750Irq.h's facts and state machines: the TLMM INTR_CFG encoding (against the words ErhaiTouch
-// and ErhaiKeyboard wrote before it existed), the reserved GPIOs, the PDC map, StormGuard, MissGuard, Earliest and WakeStats.
+// Host tests of package/common/Sm8750Irq.h's facts and state machines: the TLMM INTR_CFG encoding (against the words ZhiyuTouch
+// and ZhiyuKeyboard wrote before it existed), the reserved GPIOs, the PDC map, StormGuard, MissGuard, Earliest and WakeStats.
 #include "Sm8750Irq.h"
 #include <cstdio>
 #include <cstdlib>
@@ -19,7 +19,7 @@ static unsigned gFailures;
 static void testIntrCfg()
 {
   using namespace tlmm;
-  // The word ErhaiTouch's armIrq and ErhaiKeyboard's armIrq wrote for a rising edge, latched, not enabled, target 3.
+  // The word ZhiyuTouch's armIrq and ZhiyuKeyboard's armIrq wrote for a rising edge, latched, not enabled, target 3.
   // The same word with wakeup enable (bit 7) also cleared: the summary route never feeds the PDC.
   const uint32_t founds[] = {0x0u, 0x0e2u, 0x7ffu, 0xffffffffu, 0x00c0u, 0x0300u, 0x0040u};
   for (uint32_t found : founds) {

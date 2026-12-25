@@ -604,7 +604,7 @@ public:
   void storeUnavailable(const char *why) {
     native_data_persist_state = 4;
     if (OSString *text = OSString::withCString(why)) { setProperty("DataStoreUnavailable", text); text->release(); }
-    erhai_log::logf("NativeRamBlock: ", "the storage controller failed (%s): the macos partition cannot be opened; Data runs in RAM "
+    zhiyu_log::logf("NativeRamBlock: ", "the storage controller failed (%s): the macos partition cannot be opened; Data runs in RAM "
                     "this boot and everything written to it is lost at the next boot", why);
   }
   void attachStore() {
@@ -749,7 +749,7 @@ public:
           setProperty(kIOStorageFeaturesKey, features);
           features->release();
         }
-        erhai_log::logf("NativeRamBlock: ",
+        zhiyu_log::logf("NativeRamBlock: ",
                         "volatile: budget %llu MiB (the disk, up to XNU's wire limit of %llu MiB), %llu MiB reserved at start, "
                         "chunks of 2 MiB down to a page; a write past the budget (no space) or after %u ms without pages (no memory) fails as an "
                         "I/O error", pool.budgetPages / 256, (unsigned long long)(vm_global_user_wire_limit >> 20), pool.prefillPages / 256,
@@ -760,7 +760,7 @@ public:
       IOLog("NativeRamBlock: Data is volatile this boot (state %u, data-persist=%u): its changes stay in RAM and are gone at the next boot\n",
             native_data_persist_state, mode);
     // generation and present (the store's, as found or made): a boot after a kept one shows the same two numbers if nothing wrote.
-    erhai_log::logf("NativeRamBlock: ",
+    zhiyu_log::logf("NativeRamBlock: ",
                     "Data store state %u (1 blank, 2 resumed, 3 fresh, 4 failed, 7 kept), header %u, first LBA %llu, %llu pages, "
                     "direct %d, seed %s, store seed %s, flags %u, generation %llu, present %llu",
                     native_data_persist_state, native_data_persist_header, native_data_persist_first_lba, native_data_persist_pages, direct,
@@ -1316,7 +1316,7 @@ void NativeRamBlock::volatileStatus(bool always)
   const uint64_t unmapped = pool.unmapped, fallbacks = pool.fallbackChunks, exhausted = pool.exhaustedRounds;
   const uint64_t ready = pool.available() / 256, reserve = pool.reservePages / 256;
   IOLockUnlock(gate);   // IOLog without the disk's lock
-  erhai_log::logf("NativeRamBlock: ",
+  zhiyu_log::logf("NativeRamBlock: ",
                   "volatile: %llu pages, %llu MiB resident (%llu MiB held in chunks, peak %llu MiB, budget %llu MiB); "
                   "%llu pages unmapped; writes refused: %llu no space, %llu no memory; %llu waits, %llu chunk failures; %llu MiB ready "
                   "(reserve %llu MiB), %llu fallback chunks, %llu rounds with nothing to be had",
@@ -1405,7 +1405,7 @@ void NativeRamBlock::storeUnmapStatus()
   const uint64_t irq2cbUs = ufsD[2] ? ticksToUs(ufsD[3]) / ufsD[2] : 0;
   const uint64_t cbUs = cbCntD ? ticksToUs(cbTicksD) / cbCntD : 0;
   const uint64_t qosMs = ticksToUs(ufsD[5]) / 1000;
-  erhai_log::logf("NativeRamBlock: ",
+  zhiyu_log::logf("NativeRamBlock: ",
                   "Data unmap: %llu calls, %llu pages (%llu MiB) unmapped on UFS in %llu ms, %llu extents with no whole page "
                   "(or skipped), %llu failed; io fast %llu fb %llu sz %llu/%llu/%llu/%llu sub %llu dev %llu irq2cb %llu cb %llu us qos %llu/%llums",
                   native_data_persist_unmap_calls, pages, pages / 256, ms / 1000000,

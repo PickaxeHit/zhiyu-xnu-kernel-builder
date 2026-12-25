@@ -10,7 +10,7 @@ import tomllib
 repo = Path(__file__).resolve().parents[3]
 name = 'aw88261_acf.bin'
 pin = next(p for p in tomllib.loads((repo/'pins/audio.lock.toml').read_text())['file'] if p['name']==name)
-data = (repo/'firmware/vendor/erhai/audio'/name).read_bytes()
+data = (repo/'firmware/vendor/zhiyu/audio'/name).read_bytes()
 if hashlib.sha256(data).hexdigest() != pin['sha256']:
     raise ValueError('unexpected ACF digest')
 size, count, start, version = struct.unpack_from('<4I',data,52)

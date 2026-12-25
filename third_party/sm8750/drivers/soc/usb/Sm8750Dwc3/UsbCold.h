@@ -115,7 +115,7 @@ constexpr uint32_t kRetryMs = 2000;          // a cold start that failed: the ne
 
 // ------------------------------------------------------------------------------------------------------------------- facts
 // The rails (piano's boot DT: phy@88e3000 vdd-supply / vdda12-supply, pmic@7 phy@fd00 vdd18-supply / vdd3-supply; the regulators'
-// names, ranges and PMICs; cmd-db names as ErhaiKeyboard's ldob11/ldob14 and Sm8750Wifi's ldof*/ldog3, hardware-verified there).
+// names, ranges and PMICs; cmd-db names as ZhiyuKeyboard's ldob11/ldob14 and Sm8750Wifi's ldof*/ldog3, hardware-verified there).
 // PMIC b = SID 1 (pm8550), d = SID 3 (pm8550ve). The regulator's peripheral: page 0x40 + n - 1 or 0xc0 + n (the SM8550 page rule
 // Sm8750Wifi's survey uses; Sm8750WcnRails.h), the one whose TYPE reads LDO.
 struct Rail {
@@ -149,7 +149,7 @@ inline uint16_t voteMv(const Rail &r, const RailRead &s) { return s.read && s.mv
 // registers Linux's repeater driver names for those properties. Board facts, the same on every unit (no calibration).
 struct RegByte { uint8_t reg, value; };
 constexpr RegByte kRptTune[] = {
-#include "ErhaiUsbRepeater.inc"
+#include "ZhiyuUsbRepeater.inc"
 };
 constexpr unsigned kRptTuneCount = sizeof kRptTune / sizeof kRptTune[0];
 

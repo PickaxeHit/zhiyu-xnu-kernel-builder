@@ -43,10 +43,10 @@
 #include <sys/errno.h>
 #include <sys/sysctl.h>
 SYSCTL_DECL(_machdep);
-extern "C" uint32_t erhai_gpu_max_mhz(void);
-extern "C" uint32_t erhai_gpu_irq_control(int);
-extern "C" uint32_t erhai_gpu_irq_active(void);
-extern "C" uint64_t erhai_gpu_irq_diagnostic(unsigned);
+extern "C" uint32_t zhiyu_gpu_max_mhz(void);
+extern "C" uint32_t zhiyu_gpu_irq_control(int);
+extern "C" uint32_t zhiyu_gpu_irq_active(void);
+extern "C" uint64_t zhiyu_gpu_irq_diagnostic(unsigned);
 #include "Sm8750Gpu.h"
 #include "VendorFirmware.h"
 #include "Sm8750GpuRows.h"
@@ -59,9 +59,9 @@ extern "C" uint64_t erhai_gpu_irq_diagnostic(unsigned);
 #include "GpuUserClient.h"
 #include "Sm8750BandwidthVotes.h"
 #include <IOKit/IODeviceTreeSupport.h>
-#include "FrameTrace.h"               // erhai: machdep.erhai_trace_gpu_on, the frame timeline ring (off by default)
-extern "C" ErhaiTraceRing erhai_trace_gpu;
-ErhaiTraceRing erhai_trace_gpu={0,32768,0,nullptr};
+#include "FrameTrace.h"               // zhiyu: machdep.zhiyu_trace_gpu_on, the frame timeline ring (off by default)
+extern "C" ZhiyuTraceRing zhiyu_trace_gpu;
+ZhiyuTraceRing zhiyu_trace_gpu={0,32768,0,nullptr};
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOLocks.h>
 #include <kern/clock.h>
@@ -113,7 +113,7 @@ const char *stageName(unsigned stage)
 
 extern "C" void sm8750_a830_note(const char *format, ...)
 {
-  char line[erhai_log::kFormatBufSize];
+  char line[zhiyu_log::kFormatBufSize];
   va_list ap;
   va_start(ap, format);
   const int n = vsnprintf(line, sizeof line, format, ap);
@@ -121,7 +121,7 @@ extern "C" void sm8750_a830_note(const char *format, ...)
   if (n < 0) line[0] = '\0';
   const bool starter = gTraceSync && gRunThread && current_thread() == gRunThread;
   if (starter) __atomic_store_n(&gRunNoteSince, mach_absolute_time(), __ATOMIC_RELAXED);
-  erhai_log::logLine("Sm8750Gpu: ", line);
+  zhiyu_log::logLine("Sm8750Gpu: ", line);
   if (starter) __atomic_store_n(&gRunNoteSince, 0ull, __ATOMIC_RELAXED);
 }
 
@@ -301,9 +301,9 @@ void printLine(const char *line, uint64_t stamp)
     char prefix[40];
     const uint64_t ms = msOf(stamp);
     snprintf(prefix, sizeof prefix, "Sm8750Gpu: [%llu.%03llu] ", ms / 1000, ms % 1000);
-    erhai_log::logLine(prefix, line);
+    zhiyu_log::logLine(prefix, line);
   } else {
-    erhai_log::logLine("Sm8750Gpu: ", line);
+    zhiyu_log::logLine("Sm8750Gpu: ", line);
   }
 }
 
@@ -400,7 +400,7 @@ void logger(void *, wait_result_t)
       uint32_t drops = 0;
       while (ringPop(line, &drops)) {
         if (drops) IOLog("Sm8750Gpu: (%u lines dropped: the ring was full)\n", drops);
-        erhai_log::logLine("Sm8750Gpu: ", line);
+        zhiyu_log::logLine("Sm8750Gpu: ", line);
       }
       if (drops) IOLog("Sm8750Gpu: (%u lines dropped: the ring was full)\n", drops);
     }
@@ -532,7 +532,7 @@ extern "C" void adreno830_board_hang_snapshot(const A830HangSnapshot *s)
 }
 
 // The kernel-wide secure-call lock (package/include/Sm8750ScmLock.h, docs/scm-lock.md). Sm8750Gpu owns the word, as it owns the DRV-2
-// word: it links before every other user, which import this single copy (their descriptors name org.erhai.driver.Sm8750Gpu as a
+// word: it links before every other user, which import this single copy (their descriptors name org.zhiyu.driver.Sm8750Gpu as a
 // library). Its own calls take it through adreno830_board_scm_hold: around every yielding request of the driver's Sm8750Scm (its
 // ops->lock/unlock, after/before its SCM mutex) and once around the ZAP's PAS 13 sequence (init_image .. auth_and_reset).
 extern "C" volatile uint32_t sm8750_scm_owner;
@@ -862,7 +862,7 @@ struct sysctl_oid gGpuControls[12];
 int gpuControl(struct sysctl_oid *oid,void *,int which,struct sysctl_req *req)
 {
   if(which>=4) {
-    uint64_t value=erhai_gpu_irq_diagnostic(unsigned(which-4));
+    uint64_t value=zhiyu_gpu_irq_diagnostic(unsigned(which-4));
     return sysctl_handle_quad(oid,&value,0,req);
   }
   int value=0;
@@ -870,18 +870,18 @@ int gpuControl(struct sysctl_oid *oid,void *,int which,struct sysctl_req *req)
     IOLockLock(gCeilingLock);
     value=int(gCeiling.khz[2]/1000);
     IOLockUnlock(gCeilingLock);
-  } else if(which==1)value=int(erhai_gpu_max_mhz());
-  else if(which==2)value=int(erhai_gpu_irq_control(-1));
-  else value=int(erhai_gpu_irq_active());
+  } else if(which==1)value=int(zhiyu_gpu_max_mhz());
+  else if(which==2)value=int(zhiyu_gpu_irq_control(-1));
+  else value=int(zhiyu_gpu_irq_active());
   const int error=sysctl_handle_int(oid,&value,0,req);
   if(error || !req->newptr)return error;
   if(which==0) {
-    if(value<0 || uint32_t(value)>erhai_gpu_max_mhz())return EINVAL;
+    if(value<0 || uint32_t(value)>zhiyu_gpu_max_mhz())return EINVAL;
     return ceilingSet(2,uint32_t(value)*1000)==kIOReturnSuccess?0:EIO;
   }
   if(which!=2)return EPERM;
   if(value!=0 && value!=1)return EINVAL;
-  erhai_gpu_irq_control(value);   // Applied by the power-serialized service at its next status tick.
+  zhiyu_gpu_irq_control(value);   // Applied by the power-serialized service at its next status tick.
   return 0;
 }
 void registerGpuControls()
@@ -905,13 +905,13 @@ void registerGpuControls()
     o.oid_descr=descriptions[i];o.oid_version=SYSCTL_OID_VERSION;
     sysctl_register_oid(&o);
   }
-  // erhai: the GPU half of the frame timeline (FrameTrace.h): submissions with their pid, fence retirements, DCVS frequency.
+  // zhiyu: the GPU half of the frame timeline (FrameTrace.h): submissions with their pid, fence retirements, DCVS frequency.
   static struct sysctl_oid traceOids[2];
   static bool traceRegistered;
   if(!traceRegistered) {
-    erhaiTraceRegister(traceOids,"erhai_trace_gpu_on","erhai_trace_gpu",
-        [](struct sysctl_oid *oid,void *,int,struct sysctl_req *req) {return erhaiTraceControl(&erhai_trace_gpu,oid,req);},
-        [](struct sysctl_oid *,void *,int,struct sysctl_req *req) {return erhaiTraceRead(&erhai_trace_gpu,req);});
+    zhiyuTraceRegister(traceOids,"zhiyu_trace_gpu_on","zhiyu_trace_gpu",
+        [](struct sysctl_oid *oid,void *,int,struct sysctl_req *req) {return zhiyuTraceControl(&zhiyu_trace_gpu,oid,req);},
+        [](struct sysctl_oid *,void *,int,struct sysctl_req *req) {return zhiyuTraceRead(&zhiyu_trace_gpu,req);});
     traceRegistered=true;
   }
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Sm8750Dpu: sm8750-dpu-ahb-vote=N, GCC's display AHB branch (GCC_DISP_AHB_CBCR, GCC 0x27004) before the level 1 survey: the only
-// stores of level 1, all to that one register, under Sm8750Gpu's GCC vote lock word (sm8750_gcc_vote_owner, as ErhaiTouch, Sm8750Dwc3,
+// stores of level 1, all to that one register, under Sm8750Gpu's GCC vote lock word (sm8750_gcc_vote_owner, as ZhiyuTouch, Sm8750Dwc3,
 // Sm8750Wifi and Sm8750Bluetooth take it). Portable (host tests in tests/dpu_host.cpp): the hardware through Load / Store, the lock
 // through Lock (bool take(unsigned *tries), void give()). docs/drivers/dpu.md section 8.
 //

@@ -32,7 +32,7 @@
 
 namespace sm8750bt {
 
-struct ErhaiBtHciShim {
+struct ZhiyuBtHciShim {
   static constexpr size_t kTxBufBytes = 2064;
   static constexpr size_t kRxBufBytes = 1024;
   // H4 wire frame bound: 1-byte H4 indicator + 4-byte ACL/ISO header + 2064-byte payload (1 + H4Decoder::kMax).
@@ -427,7 +427,7 @@ struct ErhaiBtHciShim {
   // across trial/commit passes (state mutates only when self != nullptr; trial sets stopAfterFrame at 0x3e/0x04).
   // When a corrupt ACL/ISO RX header exceeds kMaxRxFrameBytes, immediately reset RxFramer rather than
   // swallowing up to 65 KiB so subsequent connection/disconnection events stay framed.
-  static uint8_t filterRxByte(RxFramer &f, uint8_t b, ErhaiBtHciShim *self = nullptr)
+  static uint8_t filterRxByte(RxFramer &f, uint8_t b, ZhiyuBtHciShim *self = nullptr)
   {
     if (f.pos == 0) {
       f.hdr[0] = b;

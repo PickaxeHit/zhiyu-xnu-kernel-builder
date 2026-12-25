@@ -3,8 +3,8 @@
 // host-tested (tests/policy_host.cpp). Sm8750Policy.cpp gathers the inputs from the other drivers' published state and carries out
 // the actions; docs/policy.md is the page (signals, the table, what each driver adds).
 //
-// Inputs: the cover's hall sensor and attach bit (ErhaiKeyboard), the power source (Sm8750Power's AppleSmartBattery), the display
-// power (NativeGopDisplay, a message per change: no polling), macOS Low Power Mode (machdep.sm8750_policy_lpm, which erhai-thermald mirrors), whether system sleep
+// Inputs: the cover's hall sensor and attach bit (ZhiyuKeyboard), the power source (Sm8750Power's AppleSmartBattery), the display
+// power (NativeGopDisplay, a message per change: no polling), macOS Low Power Mode (machdep.sm8750_policy_lpm, which zhiyu-thermald mirrors), whether system sleep
 // exists (k27 0062: machdep.sm8750_sleep "on") with its wake mask, Sm8750Thermal's protection state.
 // Outputs: IOPMrootDomain power notifications (the clamshell, clamshell sleep allowed or not, the AC adaptor), user-active
 // requests (display wake), sleep now (the power key), Sm8750Thermal's profile, Sm8750Gpu's GPU ceiling (client 1 of its slots).
@@ -16,7 +16,7 @@
 //   keyboard status (gpio95) rising  -> display wake, only while the display is off, the cover open and attached, and the display
 //                                       has been off for the hold-off (1 s); never gpio97 (not an input here at all)
 //   power key short press            -> display on (or not known): sleep now; display off: display wake; no system sleep, a long
-//                                       press, level 1: macOS's own power key (ErhaiButtons's HID usage, as today)
+//                                       press, level 1: macOS's own power key (ZhiyuButtons's HID usage, as today)
 //   Low Power Mode                   -> Power Saver (Sm8750Thermal's Low Power Mode CPU ceiling, the GPU ceiling); without it -> Balanced
 #ifndef SM8750_POLICY_POLICY_H
 #define SM8750_POLICY_POLICY_H
@@ -55,10 +55,10 @@ inline bool gpuOwnSlot(uint32_t clients) { return clients >= 2; }
 // message seen proves the same; else the display is polled by the tick (Engine::tickWhy).
 constexpr const char *kDisplayMessagesKey = "sm8750-display-power-messages";
 inline bool displayEvents(bool marked, uint32_t messagesSeen) { return marked || messagesSeen > 0; }
-// Thresholds of the power key (ErhaiButtons measures the press).
+// Thresholds of the power key (ZhiyuButtons measures the press).
 constexpr uint32_t kLongPressMs = 1500;
 
-// Power Saver's GPU ceiling: the same tablet's Ubuntu power-saver profile caps the GPU devfreq at 342 MHz (erhai-power-saver
+// Power Saver's GPU ceiling: the same tablet's Ubuntu power-saver profile caps the GPU devfreq at 342 MHz (zhiyu-power-saver
 // tuned.conf). Sm8750Gpu applies the lowest of its ceiling slots.
 constexpr uint32_t kPowerSaverGpuKhz = 342000;
 
@@ -66,7 +66,7 @@ struct Config {
   bool act = false;              // sm8750-policy=2 (1: decisions logged, nothing sent)
   bool lid = false;              // sm8750-policy-lid=1: act on the cover (only once the hall polarity is verified)
   bool lidSleepAC = false;       // opted-in demand sleep on a real AC close; never falsify AC or clear powerd masks
-  bool lidConflict = false;      // erhai-keyboard-lid != 0: ErhaiKeyboard already tells IOPMrootDomain the clamshell
+  bool lidConflict = false;      // zhiyu-keyboard-lid != 0: ZhiyuKeyboard already tells IOPMrootDomain the clamshell
   bool thermalOwnsGpu = false;   // Sm8750Thermal at level 2: it writes the same single GPU ceiling slot at its passive trip
   uint32_t thermalGpuKhz = 160000;   // sm8750-thermal-gpu-mhz: the ceiling Sm8750Thermal sets at passive (put back after a race)
   bool powerKey = true;          // sm8750-policy-powerkey
@@ -76,10 +76,10 @@ struct Config {
 };
 
 struct Inputs {
-  Lid lid = Lid::unknown;        // ErhaiKeyboard erhai-keyboard-hall (1 open, 0 closed); unknown without the service or the hall
-  bool attached = false;         // erhai-keyboard-attached
+  Lid lid = Lid::unknown;        // ZhiyuKeyboard zhiyu-keyboard-hall (1 open, 0 closed); unknown without the service or the hall
+  bool attached = false;         // zhiyu-keyboard-attached
   Power power = Power::unknown;  // IOPMPowerSource ExternalConnected
-  Screen screen = Screen::unknown;   // NativeGopDisplay sm8750-display-power (always since 2026-11-11; before: erhai-backlight=2)
+  Screen screen = Screen::unknown;   // NativeGopDisplay sm8750-display-power (always since 2026-11-11; before: zhiyu-backlight=2)
   bool displayEvents = false;    // the display found messages each change of it (its sm8750-display-power-messages, or one seen)
   bool lpm = false;              // machdep.sm8750_policy_lpm
   bool lidSleepArmed = true;    // explicit runtime safety gate while physical polarity awaits observation
@@ -97,7 +97,7 @@ struct View {
   const char *profileWhy = "";
   uint32_t gpuKhz = 0;           // the ceiling wanted (0: none)
   bool keyboardWake = false;     // gpio95 may wake the display now
-  bool keyboardLatch = false;    // ErhaiKeyboard may arm the gpio95 latch for a system sleep (0062 bit 16)
+  bool keyboardLatch = false;    // ZhiyuKeyboard may arm the gpio95 latch for a system sleep (0062 bit 16)
 };
 
 inline View view(const Config &c, const Inputs &in, bool seenOpen)
@@ -106,9 +106,9 @@ inline View view(const Config &c, const Inputs &in, bool seenOpen)
   if (!c.lid) {
     v.closeWhy = "sm8750-policy-lid=0: the cover is not acted on";
   } else if (c.lidConflict) {
-    v.closeWhy = "erhai-keyboard-lid is set: ErhaiKeyboard tells IOPMrootDomain the clamshell";
+    v.closeWhy = "zhiyu-keyboard-lid is set: ZhiyuKeyboard tells IOPMrootDomain the clamshell";
   } else if (in.lid == Lid::unknown) {
-    v.closeWhy = "no hall reading (ErhaiKeyboard absent or erhai-keyboard-hall=0)";
+    v.closeWhy = "no hall reading (ZhiyuKeyboard absent or zhiyu-keyboard-hall=0)";
   } else {
     v.close = Close::lock;
     if (in.power == Power::external && !c.lidSleepAC) v.closeWhy = "on external power: lock only";
@@ -123,7 +123,7 @@ inline View view(const Config &c, const Inputs &in, bool seenOpen)
     }
   }
   // Power Saver is the user's choice (macOS Low Power Mode), not the power source: Ubuntu's tuned-ppd on this tablet maps the same
-  // profile on battery as on AC (erhai-ppd.conf [battery]).
+  // profile on battery as on AC (zhiyu-ppd.conf [battery]).
   if (in.lpm) {
     v.profile = Profile::saver;
     v.profileWhy = "Low Power Mode";
@@ -253,8 +253,8 @@ class Engine {
     if (r == Result::taken) gpuWritten_ = khz;
   }
 
-  // The power key's short press (ErhaiButtons's "sm8750-policy-power-key"): sleep now with the display on (or not known), a display
-  // wake with it off; without system sleep, or at level 1, or for a long press, macOS's own power key (ErhaiButtons's HID usage).
+  // The power key's short press (ZhiyuButtons's "sm8750-policy-power-key"): sleep now with the display on (or not known), a display
+  // wake with it off; without system sleep, or at level 1, or for a long press, macOS's own power key (ZhiyuButtons's HID usage).
   Key powerKey(const Inputs &in, uint32_t heldMs, Actions &out, const char **why) const
   {
     if (!c_.act) return *why = "sm8750-policy=1: decisions only", Key::passThrough;
@@ -269,7 +269,7 @@ class Engine {
     return *why = in.screen == Screen::on ? "the display is on: sleep now" : "display state unknown: sleep now", Key::sleep;
   }
 
-  // gpio95 went high (ErhaiKeyboard's erhai-keyboard-status 0 -> 1). One display wake per display-off period.
+  // gpio95 went high (ZhiyuKeyboard's zhiyu-keyboard-status 0 -> 1). One display wake per display-off period.
   bool keyboardRise(const Inputs &in, uint64_t nowMs, Actions &out, const char **why)
   {
     const View v = view(c_, in, seenOpen_);

@@ -1,6 +1,6 @@
 {
   "name": "NativeRamBlock",
-  "bundle": "org.erhai.driver.NativeRamBlock",
+  "bundle": "org.zhiyu.driver.NativeRamBlock",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/NativeRamBlock/objects.json",
   "start": "_native_kext_start",
@@ -13,11 +13,11 @@
     "com.apple.kpi.mach": "18.0.0",
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
-    "org.erhai.driver.NativeUfs": "1.0.0"
+    "org.zhiyu.driver.NativeUfs": "1.0.0"
   },
   "personalities": {
     "NativeRamBlock": {
-      "CFBundleIdentifier": "org.erhai.driver.NativeRamBlock",
+      "CFBundleIdentifier": "org.zhiyu.driver.NativeRamBlock",
       "IOClass": "NativeRamBlock",
       "IOProviderClass": "IOResources",
       "IOResourceMatch": "IOBSD",

@@ -189,7 +189,7 @@ struct A830DcvsBusy {
     struct {uint32_t mhz;uint64_t ns;} level[Adreno830LevelMax + 1];
 };
 bool adreno830_dcvs_busy(struct A830DcvsBusy *out);
-/* Input kexts (ErhaiTouch/ErhaiKeyboard): event-driven boost and slumber pre-wake, lock-free. */
+/* Input kexts (ZhiyuTouch/ZhiyuKeyboard): event-driven boost and slumber pre-wake, lock-free. */
 void sm8750_gpu_input_boost(void);
 /* BootProgress RamoopsLog, some seconds before a timed reset (pagani-reset-after): the GPU drops to its lowest level and bus
  * so the SoC and the DRAM stacked on it cool down before the reset (a hot DRAM loses more of the log across it). Interrupt

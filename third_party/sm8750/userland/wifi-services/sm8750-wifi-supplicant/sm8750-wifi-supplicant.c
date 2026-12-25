@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // sm8750-wifi-supplicant: the user-space side of Sm8750Wifi's 802.1X port (docs/drivers/wifi.md section 13.7): the WPA2-Personal
 // key handshake of a station joining the owner's own network, as IEEE 802.11-2020 section 12.7 describes it, over the kernel
-// control socket org.erhai.driver.Sm8750Wifi.8021x (package/Sm8750Wifi/Sm8750WifiNet.h is the whole contract).
+// control socket org.zhiyu.driver.Sm8750Wifi.8021x (package/Sm8750Wifi/Sm8750WifiNet.h is the whole contract).
 //
 //   sm8750-wifi-supplicant [--profile FILE] [--once]   run as root (a LaunchDaemon); FILE defaults to the root-only join profile
 //   sm8750-wifi-supplicant --self-test                 the crypto against published vectors and a full exchange against a model

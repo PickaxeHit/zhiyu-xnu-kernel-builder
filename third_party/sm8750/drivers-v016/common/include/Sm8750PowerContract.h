@@ -5,15 +5,15 @@
 // package/include on every kext's include path).
 //
 // The sequence a driver sees (docs/power.md §3):
-//   1. IOPMrootDomain decides to sleep (idle, Apple menu, lid via ErhaiKeyboard, power key via ErhaiButtons, sm8750-sleep-test).
+//   1. IOPMrootDomain decides to sleep (idle, Apple menu, lid via ZhiyuKeyboard, power key via ZhiyuButtons, sm8750-sleep-test).
 //   2. kIOMessageSystemWillSleep to interested clients; then every driver in the power tree gets setPowerState(kOff) and
 //      acknowledges (here: returns kIOPMAckImplied once done, synchronously, within 1 s).
 //   3. The kernel freezes: every CPU parked, no thread runs, no polling thread wakes, nothing of the driver runs at all until
 //      the wake. mach_absolute_time() does not advance across it (as on a Mac), so the driver's timeouts and deadlines are
 //      not consumed by the time asleep; hardware that changed meanwhile (cover, USB-C, charger) must be read again on wake.
 //   4. The kernel itself polls the wake sources (power key, cover opening, keyboard status line, USB-C, a timer): a driver
-//      arms nothing, except ErhaiKeyboard's gpio95 latch (below). The power key press that woke the tablet is held by the
-//      kernel until released, so ErhaiButtons sees no press.
+//      arms nothing, except ZhiyuKeyboard's gpio95 latch (below). The power key press that woke the tablet is held by the
+//      kernel until released, so ZhiyuButtons sees no press.
 //   5. setPowerState(kOn) for every driver, then kIOMessageSystemHasPoweredOn; a full wake (display on).
 //
 // What kOff means (each driver, for what it owns; Sm8750Gpu: below, "Votes other blocks depend on"): no activity that costs power
@@ -37,7 +37,7 @@ extern "C" {
 // k27 0061/0062 (osfmk/arm64/sm8750_pm.c). The KC builder resolves these by name in the kernel: a kext that calls them links
 // only against a kernel with 0061 (the latency hold) or 0062 (the rest), which tooling/k27/build-native-image.sh pins.
 
-// While held, no CPU idle state slower than MAX_EXIT_US to leave is entered. ErhaiTouch's DMA (GPI) SPI reads: hold 2000 for
+// While held, no CPU idle state slower than MAX_EXIT_US to leave is entered. ZhiyuTouch's DMA (GPI) SPI reads: hold 2000 for
 // the transfer (Linux holds the same around each GPI message: the CPU subsystem state's 4400 us exit stalls the DMA and
 // washes out a frame). Returns a handle, -1 when all 8 slots are taken (then go on without one). Any context.
 int sm8750_cpuidle_latency_hold(uint32_t max_exit_us);
@@ -96,7 +96,7 @@ constexpr IOReturn kAckNow = kIOPMAckImplied;
 // running, no vote dropped that its hardware still needs) and acknowledges; the suspend goes on without its saving (Sm8750Gpu does so
 // and stops taking part for the boot after a failed entry). With k27 0064 and sm8750-sleep-cancel=1 it may also cancel the whole suspend
 // (cancelSystemSleep below, from its kOff or its PreSleep platform action): nothing is suspended, PostResume and every driver's kOn
-// follow at once (a normal wake, reason "erhai_board.cancelled"). Only for a state the system must not sleep in (a disk link that would not
+// follow at once (a normal wake, reason "zhiyu_board.cancelled"). Only for a state the system must not sleep in (a disk link that would not
 // come back, data not yet safe), not for a lost saving: a cancelled sleep costs the whole suspend.
 
 // The display's scanout (who reads the framebuffer from DDR while suspended): stopped only when Sm8750Dpu's panel slice put the panel to
@@ -161,7 +161,7 @@ cancelSystemSleep(const char *who, const char *why)
 	return root->callPlatformFunction("sm8750-sleep-cancel", false, const_cast<char *>(who), const_cast<char *>(why), nullptr, nullptr);
 }
 
-// The keyboard's wake line (ErhaiKeyboard): before acknowledging kOff with the cover open, set TLMM gpio95 INTR_CFG to latch
+// The keyboard's wake line (ZhiyuKeyboard): before acknowledging kOff with the cover open, set TLMM gpio95 INTR_CFG to latch
 // rising edges (raw status, bit 4; detection edge, polarity high; enable bit 0 clear: nothing reaches the GIC) and clear its
 // INTR_STATUS; the kernel then wakes on the latch (sm8750-sleep-wake bit 16). Clear INTR_STATUS again in kOn. Never gpio97.
 constexpr uint32_t kKeyboardWakeGpio = 95;

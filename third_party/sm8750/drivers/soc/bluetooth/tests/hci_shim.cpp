@@ -8,7 +8,7 @@
 
 namespace {
 
-using sm8750bt::ErhaiBtHciShim;
+using sm8750bt::ZhiyuBtHciShim;
 
 struct Fifo {
   std::vector<uint8_t> bytes;
@@ -29,7 +29,7 @@ struct Fifo {
   }
 };
 
-static void drainAllTx(ErhaiBtHciShim &shim, Fifo &txIn, std::vector<std::vector<uint8_t>> &forwarded,
+static void drainAllTx(ZhiyuBtHciShim &shim, Fifo &txIn, std::vector<std::vector<uint8_t>> &forwarded,
                        std::vector<uint8_t> &shimRx)
 {
   for (;;) {
@@ -50,7 +50,7 @@ static void drainAllTx(ErhaiBtHciShim &shim, Fifo &txIn, std::vector<std::vector
 
 static void testVscAndRxFramerAcrossSessions()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   Fifo txIn;
@@ -141,7 +141,7 @@ static void testVscAndRxFramerAcrossSessions()
 
 static void testLeOwnAddressSanitization()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   Fifo txIn;
@@ -251,7 +251,7 @@ static void testLeOwnAddressSanitization()
 
 static void testOversizedUnknownDropAndA2dpReassembly()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   // 1. Unknown H4 indicator bytes (0x00, 0x04, 0xff) must be dropped, never forwarded.
@@ -322,7 +322,7 @@ static void testOversizedUnknownDropAndA2dpReassembly()
 
 static void testHfpScoVscRoutingAndFraming()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   // 1. Unimplemented Apple/Broadcom VSCs captured on device must stay Unknown HCI Command (0x01),
@@ -440,7 +440,7 @@ static void testHfpScoVscRoutingAndFraming()
 
 static void testLeAclPacketBoundarySanitization()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   // 1. Register LE handle 0x0040 via LE Connection Complete (0x3e/0x01) delivered 1 byte at a time
@@ -510,12 +510,12 @@ static void testLeAclPacketBoundarySanitization()
 
   // 3. Full 2064-byte ACL RX frame (2069 wire bytes == kMaxRxFrameBytes) stays framed, while an oversized
   //    RX 0x02 glitch resets rxFramer instead of swallowing subsequent LE Connection Complete (0x3e/0x29).
-  std::vector<uint8_t> maxAcl(5u + ErhaiBtHciShim::kTxBufBytes, 0x77u);
+  std::vector<uint8_t> maxAcl(5u + ZhiyuBtHciShim::kTxBufBytes, 0x77u);
   maxAcl[0] = 0x02u;
   maxAcl[1] = 0x40u;
   maxAcl[2] = 0x20u;
-  maxAcl[3] = uint8_t(ErhaiBtHciShim::kTxBufBytes & 0xffu);
-  maxAcl[4] = uint8_t(ErhaiBtHciShim::kTxBufBytes >> 8);
+  maxAcl[3] = uint8_t(ZhiyuBtHciShim::kTxBufBytes & 0xffu);
+  maxAcl[4] = uint8_t(ZhiyuBtHciShim::kTxBufBytes >> 8);
   feedRx(maxAcl.data(), maxAcl.size());
   assert(shim.rxFramer.pos == 0u);
 
@@ -550,7 +550,7 @@ static void testLeAclPacketBoundarySanitization()
 
 static void testLeEventMaskAndLinkReadySynthesis()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   // 1. WCN7860 0x2003 features: DLE (feat0 & 0x20), 2M PHY (feat1 & 0x01), leFeatures[5] = 0x65 (PAwR bits 43..44 = 0).
@@ -679,9 +679,9 @@ static void testPlacementNewAndPassiveBle50()
   // Poison raw storage with 0xa5 before placement ::new to verify value-initialization clears
   // every member (including cumulative counters untouched by resetController()) without relying
   // on pre-zeroed memory, then verify passive BLE 5.0 0x3e/0x07 (DLE-only) and 0x3e/0x0c (2M PHY).
-  alignas(ErhaiBtHciShim) uint8_t storage[sizeof(ErhaiBtHciShim)];
+  alignas(ZhiyuBtHciShim) uint8_t storage[sizeof(ZhiyuBtHciShim)];
   std::memset(storage, 0xa5, sizeof(storage));
-  ErhaiBtHciShim *shim = ::new (static_cast<void *>(storage)) ErhaiBtHciShim();
+  ZhiyuBtHciShim *shim = ::new (static_cast<void *>(storage)) ZhiyuBtHciShim();
 
   assert(!shim->txPending() && shim->rxAvailable() == 0u);
   assert(shim->rxFramer.pos == 0u && shim->rxFramer.total == 0u);
@@ -748,12 +748,12 @@ static void testPlacementNewAndPassiveBle50()
                               out.begin() + sizeof(remFeat03) + expDle03.size()) == expDle03);
   assert(std::vector<uint8_t>(out.begin() + sizeof(remFeat03) + expDle03.size(), out.end()) == expPhy03);
 
-  shim->~ErhaiBtHciShim();
+  shim->~ZhiyuBtHciShim();
 }
 
 static void testSrsAtomicScanTranslation()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   // Teach WCN7860 local LE features (including Extended Advertising bit 12 = feat[1] & 0x10).
@@ -947,7 +947,7 @@ static void testSrsAtomicScanTranslation()
 
 static void testExtAdvSetRandDeferredReplay()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   // Exact Apple bluetoothd boot sequence: pre-program random addresses for handles 0, 7, 2, 5

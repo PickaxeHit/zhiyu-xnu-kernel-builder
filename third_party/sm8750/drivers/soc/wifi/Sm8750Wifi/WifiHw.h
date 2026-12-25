@@ -16,7 +16,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
-#include "ErhaiWifiBoard.h"
+#include "ZhiyuWifiBoard.h"
 #if __has_include(<new>)
 #include <new>
 #else
@@ -113,8 +113,8 @@ constexpr uint64_t kTcsrPcie0ClkRef = 0x0f204008;
 constexpr uint64_t kTlmm = 0x0f100000;
 constexpr uint32_t kTlmmStride = 0x1000;
 struct Pin { const char *name; unsigned gpio; };
-constexpr Pin kPins[] = {{"WLAN_EN", ERHAI_WIFI_WLAN_EN}, {"SW_CTRL", ERHAI_WIFI_SW_CTRL}, {"PERST#", ERHAI_WIFI_PERST},
-                         {"CLKREQ#", ERHAI_WIFI_CLKREQ}, {"WAKE#", ERHAI_WIFI_WAKE}};
+constexpr Pin kPins[] = {{"WLAN_EN", ZHIYU_WIFI_WLAN_EN}, {"SW_CTRL", ZHIYU_WIFI_SW_CTRL}, {"PERST#", ZHIYU_WIFI_PERST},
+                         {"CLKREQ#", ZHIYU_WIFI_CLKREQ}, {"WAKE#", ZHIYU_WIFI_WAKE}};
 constexpr unsigned kPinCount = sizeof kPins / sizeof kPins[0];
 enum : unsigned { kPinWlanEn = 0, kPinSwCtrl, kPinPerst, kPinClkReq, kPinWake };
 
@@ -142,7 +142,7 @@ struct Rail {
 };
 #define WIFI_RAIL(supply, label, resource, sid, smps, ldo, order, lo, hi, mode) \
     {supply, label, resource, sid, smps, ldo, lo, lo, hi, order, label, mode},
-constexpr Rail kRails[] = { ERHAI_WIFI_RAILS(WIFI_RAIL) };
+constexpr Rail kRails[] = { ZHIYU_WIFI_RAILS(WIFI_RAIL) };
 #undef WIFI_RAIL
 constexpr unsigned kRailCount = sizeof kRails / sizeof kRails[0];
 constexpr unsigned kVotedRails = 6;   // kRails[0..5]; the two PHY LDOs are read only (NativeUfs runs on one of them)
@@ -154,10 +154,10 @@ constexpr uint8_t ldoPageAlt(unsigned n) { return uint8_t(0x40 + n - 1); }
 // DT names no clock for wcn7860-pmu, mainline's MTP names RPMH_RF_CLK1). Registers 0x04 TYPE, 0x05 SUBTYPE, 0x08 STATUS (bit 0 the
 // input level), 0x40 MODE_CTL, 0x41 DIG_VIN_CTL, 0x42 DIG_PULL_CTL, 0x44 DIG_OUT_SOURCE_CTL, 0x45 DIG_OUT_CTL, 0x46 EN_CTL.
 struct PmicPin { const char *name; uint8_t sid; uint8_t page; };
-constexpr PmicPin kPmicPins[] = {{"BT_EN", ERHAI_WIFI_BT_SID, ERHAI_WIFI_BT_PAGE}};
+constexpr PmicPin kPmicPins[] = {{"BT_EN", ZHIYU_WIFI_BT_SID, ZHIYU_WIFI_BT_PAGE}};
 constexpr unsigned kPmicPinCount = sizeof kPmicPins / sizeof kPmicPins[0];
 // SPMI arbiter v7 (DT spmi@c400000, qcom,ee = 0): the windows of SpmiObserver.h
-// AOP command database (DT aop-cmd-db@81c60000, 0x20000 bytes, no-map): read only, copied out word by word (ErhaiKeyboard's way)
+// AOP command database (DT aop-cmd-db@81c60000, 0x20000 bytes, no-map): read only, copied out word by word (ZhiyuKeyboard's way)
 constexpr uint64_t kCmdDb = 0x81c60000, kCmdDbBytes = 0x20000;
 
 // ================================================================================================= level 2: the rails by RPMh
@@ -201,7 +201,7 @@ constexpr uint32_t kPipeMuxPhy = 0, kPipeMuxTcxo = 2, kTcsrClkRefEnable = 1u << 
 // and 1 us more passes before the endpoint's power goes. PERST# then stays asserted 1 ms (PERST_DELAY_US) before the power is cut.
 constexpr uint32_t kElbiSysCtrl = 0xf20 + 0x04, kElbiPmeTurnOff = 1u << 4;
 constexpr uint32_t kLtssmL2Idle = 0x15, kLtssmDetectWait = 0x06, kPmeToL2PollUs = 1000, kPmeToL2Polls = 10, kPerstDelayMs = 1;
-// The GCC branch vote bits level 3 sets (the words are shared: Sm8750Gpu votes GPLL0 in 0x52000, ErhaiTouch the QUP branches)
+// The GCC branch vote bits level 3 sets (the words are shared: Sm8750Gpu votes GPLL0 in 0x52000, ZhiyuTouch the QUP branches)
 constexpr uint32_t kVote8Bits = 0x7f, kVote0Bits = (1u << 11) | (1u << 12) | (1u << 19) | (1u << 20) | (1u << 22);
 // Link speeds: the PHY is gen3x2, but Gen3 needs cx/mx at NOM (DT opp-table: opp-level 0x100 for the two fastest OPPs), which
 // nothing here votes, so the target link speed stays Gen2 unless sm8750-wifi-gen says otherwise (PAGANI's rule).
@@ -352,9 +352,9 @@ constexpr uint32_t kMhiSblBytes = 512 * 1024, kMhiSegBytes = 512 * 1024, kMhiMax
 // ath12k/WCN7860/hw2.0/amss.bin = image/peach/amss20.bin, 6930496 bytes), and of its first 512 KiB, the image BHI carries (the
 // boot loader: a signed 32-bit ARM ELF of 0x2e630 bytes, zero to 512 KiB; then the Hexagon ELF to the end of the file). Hashes
 // only: level 4 compares what is in the DMA window, read back the way the chip reads it, with these (docs §10.23).
-constexpr uint32_t kAmssStockBytes = ERHAI_WIFI_AMSS_SIZE;
-constexpr uint8_t kAmssStockSha256[32] = ERHAI_WIFI_AMSS_DIGEST;
-constexpr uint8_t kAmssStockSblSha256[32] = ERHAI_WIFI_SBL_DIGEST;
+constexpr uint32_t kAmssStockBytes = ZHIYU_WIFI_AMSS_SIZE;
+constexpr uint8_t kAmssStockSha256[32] = ZHIYU_WIFI_AMSS_DIGEST;
+constexpr uint8_t kAmssStockSblSha256[32] = ZHIYU_WIFI_SBL_DIGEST;
 constexpr uint32_t kDmaWindowBytes = 24u << 20;   // the boot loader, the segments, the vector table and the MHI contexts
 
 // ======================================================== level 5: the MHI channels, QRTR, and the WLAN firmware's QMI service

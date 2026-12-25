@@ -1,6 +1,6 @@
 {
   "name": "Sm8750UsbHostStackA2",
-  "bundle": "org.erhai.driver.Sm8750UsbHostStackA2",
+  "bundle": "org.zhiyu.driver.Sm8750UsbHostStackA2",
   "version": "1.0.0",
   "comment": [
     "Path A2's stack (docs/drivers/usb-host.md section 5.4): the libraries bring the collection's xHCI, host family, hub, composite,",

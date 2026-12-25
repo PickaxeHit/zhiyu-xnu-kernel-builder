@@ -1,6 +1,6 @@
 {
   "name": "ARMPlatformStandIn",
-  "bundle": "org.erhai.driver.ARMPlatformStandIn",
+  "bundle": "org.zhiyu.driver.ARMPlatformStandIn",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/ARMPlatformStandIn/objects.json",
   "start": "_native_kext_start",
@@ -24,15 +24,15 @@
     "com.apple.kec.corecrypto": "1.0"
   },
   "personalities": {
-    "Erhai read-only SysCfg": {
-      "CFBundleIdentifier": "org.erhai.driver.ARMPlatformStandIn",
+    "Zhiyu read-only SysCfg": {
+      "CFBundleIdentifier": "org.zhiyu.driver.ARMPlatformStandIn",
       "IOClass": "AppleDiagnosticDataAccessReadOnly",
       "IOProviderClass": "IOPlatformDevice",
       "IONameMatch": "chosen",
       "IOMatchCategory": "AppleDiagnosticDataAccessReadOnly"
     },
     "Wi-Fi module vendor": {
-      "CFBundleIdentifier": "org.erhai.driver.ARMPlatformStandIn",
+      "CFBundleIdentifier": "org.zhiyu.driver.ARMPlatformStandIn",
       "IOClass": "AppleOLYHAL",
       "IOMatchCategory": "AppleOLYHAL",
       "IOProviderClass": "IOResources",
@@ -40,7 +40,7 @@
       "vendor-id": "Qualcomm"
     },
     "AppleKeyStore": {
-      "CFBundleIdentifier": "org.erhai.driver.ARMPlatformStandIn",
+      "CFBundleIdentifier": "org.zhiyu.driver.ARMPlatformStandIn",
       "IOClass": "AppleKeyStore",
       "IOMatchCategory": "AppleKeyStore",
       "IOProviderClass": "IOResources",

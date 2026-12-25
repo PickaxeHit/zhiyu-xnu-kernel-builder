@@ -11,7 +11,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace erhaitouch {
+namespace zhiyutouch {
 
 enum class WakePhase : uint8_t {
     Active,
@@ -154,4 +154,4 @@ struct TouchWakeMachine {
     }
 };
 
-}  // namespace erhaitouch
+}  // namespace zhiyutouch

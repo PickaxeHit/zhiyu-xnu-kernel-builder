@@ -198,7 +198,7 @@ inline UartPlan planUart(const UartOptions &o, uint32_t qupVersion, uint32_t rxF
   return p;
 }
 // Writes the plan ORs into the register instead of replacing it (geni_se_io_init's and geni_se_init's read-modify-writes). The
-// status bits are enabled in M/S_IRQ_EN while SE_IRQ_EN keeps them from the GIC: they latch and are polled (ErhaiTouch's rule).
+// status bits are enabled in M/S_IRQ_EN while SE_IRQ_EN keeps them from the GIC: they latch and are polled (ZhiyuTouch's rule).
 constexpr bool planOrs(uint32_t offset)
 {
   return offset == kCgcCtrl || offset == kDmaGeneralCfg || offset == kMIrqEn || offset == kSIrqEn;

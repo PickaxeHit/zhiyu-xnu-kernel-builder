@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Who may set ErhaiPower's charge controls. ErhaiPower stores a control only when judgeControls answers Apply, so a
+// Who may set ZhiyuPower's charge controls. ZhiyuPower stores a control only when judgeControls answers Apply, so a
 // refused request leaves both values as they were. Build:
 // c++ -std=c++17 -fsanitize=address,undefined -I.. -I../protocol -I../../../common/privilege/tests/host controls.cpp
 #include "ChargeControls.h"
 #include <stdio.h>
 #include <stdlib.h>
-using namespace erhaipower;
+using namespace zhiyupower;
 
 static const CallerPrivilege nobody = CallerPrivilege::None, console = CallerPrivilege::Console,
                              root = CallerPrivilege::Root;

@@ -92,7 +92,7 @@ typedef struct {
 } ArTdm;
 /* The board's frame (board.toml): every slot of the TDM at the slot width, internal short sync, no data delay. */
 void ar_sm8750_tdm(ArTdm *t);
-#define AR_TDM_BIT_CLOCK (ERHAI_AUDIO_SAMPLE_RATE * ERHAI_AUDIO_TDM_SLOTS * ERHAI_AUDIO_SLOT_WIDTH)
+#define AR_TDM_BIT_CLOCK (ZHIYU_AUDIO_SAMPLE_RATE * ZHIYU_AUDIO_TDM_SLOTS * ZHIYU_AUDIO_SLOT_WIDTH)
 
 /* The default channel map of n channels (1: FL; 2: FL FR; 4: FL FR LS RS); returns 0 for any other count. */
 unsigned ar_channel_map(unsigned channels, uint8_t map[8]);

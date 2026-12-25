@@ -4,7 +4,7 @@ set -euo pipefail
 P=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=$(cd "$P/../../.." && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-python3 "$ROOT/drivers/soc/wifi/board-header.py" "$ROOT/boards/erhai/board.toml" "$T/ErhaiWifiBoard.h"
+python3 "$ROOT/drivers/soc/wifi/board-header.py" "$ROOT/boards/zhiyu/board.toml" "$T/ZhiyuWifiBoard.h"
 flags=(-Wall -Wextra -Werror)
 if [[ ${1:-} == --sanitize ]]; then
   flags+=(-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all)

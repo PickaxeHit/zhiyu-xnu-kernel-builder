@@ -4,8 +4,8 @@
 #include "A830Regs.h"
 #include "Adreno830Status.h"
 #if !defined(ADRENO830_HOST_TEST)
-#include "FrameTrace.h"   /* erhai: the frame timeline ring (Sm8750Gpu.cpp), off by default */
-extern "C" ErhaiTraceRing erhai_trace_gpu;
+#include "FrameTrace.h"   /* zhiyu: the frame timeline ring (Sm8750Gpu.cpp), off by default */
+extern "C" ZhiyuTraceRing zhiyu_trace_gpu;
 #endif
 
 /* Resolve kernel SPI exports as imports. The native collection linker keeps local
@@ -294,7 +294,7 @@ void A830Irq::primary()
     if(!__atomic_load_n(&gx_on_,__ATOMIC_ACQUIRE)) {
         /* GX is off (slumber, recovery): nothing may be read. A level line cannot be pending; count it as no progress. */
 #if !defined(ADRENO830_HOST_TEST)
-        ERHAI_TRACE(&erhai_trace_gpu,kErhaiTraceGpuIrq,0,0,0);
+        ZHIYU_TRACE(&zhiyu_trace_gpu,kZhiyuTraceGpuIrq,0,0,0);
 #endif
         bump(stats_.spurious);
         gpu_guard_.noteProgress(false);
@@ -302,7 +302,7 @@ void A830Irq::primary()
     }
     const bool ifpc=this->ifpc();
 #if !defined(ADRENO830_HOST_TEST)
-    const bool traceIrq=erhaiTraceOn(&erhai_trace_gpu);
+    const bool traceIrq=zhiyuTraceOn(&zhiyu_trace_gpu);
     const uint64_t tKeep0=traceIrq && ifpc?a830Now():0;
 #endif
     if(ifpc && !keepAlive(true)) {
@@ -325,7 +325,7 @@ void A830Irq::primary()
             keepUs=us>0xFFFFu?0xFFFFu:uint32_t(us);
         }
         const uint32_t completed=config_.fence?config_.fence->completed():0;
-        erhaiTraceSlow(&erhai_trace_gpu,kErhaiTraceGpuIrq,status,completed,(ifpc?1u:0u)|2u|(keepUs<<16));
+        zhiyuTraceSlow(&zhiyu_trace_gpu,kZhiyuTraceGpuIrq,status,completed,(ifpc?1u:0u)|2u|(keepUs<<16));
     }
 #endif
     /* 2. */
@@ -396,7 +396,7 @@ void A830Irq::retireWork()
     A830Fence *fence=config_.fence;
     if(!fence)return;
 #if !defined(ADRENO830_HOST_TEST)
-    const bool traceRetire=erhaiTraceOn(&erhai_trace_gpu);
+    const bool traceRetire=zhiyuTraceOn(&zhiyu_trace_gpu);
     const uint64_t tStart=traceRetire?a830Now():0;
 #endif
     const uint32_t completed=fence->completed();
@@ -408,7 +408,7 @@ void A830Irq::retireWork()
         const uint64_t workNs=a830AbsToNs(a830Now()-tStart);
         const uint32_t lagUs=irqLagNs/1000u>0xFFFFFFFFu?0xFFFFFFFFu:uint32_t(irqLagNs/1000u);
         const uint32_t durUs=workNs/1000u>0xFFFFFFFFu?0xFFFFFFFFu:uint32_t(workNs/1000u);
-        erhaiTraceSlow(&erhai_trace_gpu,kErhaiTraceGpuRetireWork,completed,lagUs,durUs);
+        zhiyuTraceSlow(&zhiyu_trace_gpu,kZhiyuTraceGpuRetireWork,completed,lagUs,durUs);
     }
 #endif
 }

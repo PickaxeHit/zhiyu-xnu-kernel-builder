@@ -11,7 +11,7 @@
 //
 // The word: `sm8750_scm_owner`, one 32-bit word in Sm8750Gpu (board/Sm8750Gpu.cpp defines it, as Sm8750Gpu owns the DRV-2 word
 // sm8750_rpmh_drv2_owner of adreno830/platform/sm8750/Sm8750Rpmh.h). Sm8750Gpu links before every other user (configs/
-// k27-native-kexts.txt), and each user's descriptor names org.erhai.driver.Sm8750Gpu as a library, so the KC linker resolves every
+// k27-native-kexts.txt), and each user's descriptor names org.zhiyu.driver.Sm8750Gpu as a library, so the KC linker resolves every
 // import to that single copy. 0 = free; any other value = the holding kext's tag (below).
 //
 // The protocol (this file implements it; nothing else writes the word):

@@ -9,7 +9,7 @@
 #include "AwSysst.h"
 #include "AwProfile.h"
 #include "Sm8750BitI2c.h"
-namespace erhai {
+namespace zhiyu {
 namespace {
 struct Pin { Mmio reg; uint32_t ctl, io; };
 struct Bus { Pin sda,scl; sm8750i2c::BitI2c io; };
@@ -32,10 +32,10 @@ void delayUs(void *, unsigned us) {
 }
 bool mapPin(Pin &pin, unsigned number) {
     if (pin.reg.map) return true;
-    if (!pin.reg.open(ERHAI_AUDIO_TLMM+number*0x1000,4096)) return false;
+    if (!pin.reg.open(ZHIYU_AUDIO_TLMM+number*0x1000,4096)) return false;
     pin.ctl=pin.reg.read(0); pin.io=pin.reg.read(4);
     if (foreign(pin.ctl)) {
-        IOLog("ErhaiAudio: gpio%u is routed to island TLMM (ctl %#x), refusing\n", number, pin.ctl);
+        IOLog("ZhiyuAudio: gpio%u is routed to island TLMM (ctl %#x), refusing\n", number, pin.ctl);
         pin.reg.close();
         return false;
     }
@@ -89,7 +89,7 @@ bool update(unsigned n,unsigned reg,unsigned keep,unsigned value) {
 int signed10(unsigned v) { return (v & 0x1ff) - int(v & 0x200); }
 bool preset(unsigned n) {
     unsigned dbg=0;
-    for(auto entry:profile[erhai_amp_channels[n]]) {
+    for(auto entry:profile[zhiyu_amp_channels[n]]) {
         unsigned value=entry.value;
         switch(entry.reg) {
         case AW88261_VSNTM1_REG: continue;
@@ -107,7 +107,7 @@ bool preset(unsigned n) {
     return write(n,AW88261_VSNTM1_REG,8192*i/v);
 }
 bool configureTdm(unsigned n) {
-    const unsigned ch=erhai_amp_channels[n];
+    const unsigned ch=zhiyu_amp_channels[n];
     return update(n,AW88261_I2SCTRL2_REG,AW88261_SLOT_NUM_MASK & AW88261_I2S_TX_SLOTVLD_MASK &
             AW88261_I2S_RXL_SLOTVLD_MASK & AW88261_I2S_RXR_SLOTVLD_MASK,
             AW88261_SLOT_NUM_TDM8S_VALUE | ch<<AW88261_I2S_TX_SLOTVLD_START_BIT |
@@ -134,7 +134,7 @@ bool status(unsigned n) {
         if(aw88261_sysst_ready(value)) return true;
         IOSleep(2);   // aw88261_dev_check_sysst: 10 reads 2 ms apart
     }
-    IOLog("ErhaiAudio: amp %u SYSST %#x\n",erhai_amp_channels[n],value);
+    IOLog("ZhiyuAudio: amp %u SYSST %#x\n",zhiyu_amp_channels[n],value);
     return false;
 }
 }
@@ -142,7 +142,7 @@ bool tdmPins(bool enable) {
     if(!enable) { for(auto &pin:tdm) restore(pin); return true; }
     for(unsigned i=0; i<4; ++i) {
         Pin &pin=tdm[i];
-        if(!mapPin(pin,erhai_tdm_pins[i])) { tdmPins(false); return false; }
+        if(!mapPin(pin,zhiyu_tdm_pins[i])) { tdmPins(false); return false; }
         unsigned cfg=(pin.ctl&~0x3ffu)|(2u<<6)|(1u<<2)|(i==3?1u:0u);
         pin.reg.write(0,cfg);
         if(pin.reg.read(0)!=cfg) { tdmPins(false); return false; }
@@ -153,7 +153,7 @@ bool ampsProbe() {
     bool programmed=false;
     for(unsigned i=0;i<2;++i) {
         auto &b=buses[i];
-        if(!mapPin(b.sda,erhai_i2c_pins[2*i])||!mapPin(b.scl,erhai_i2c_pins[2*i+1])) goto failed;
+        if(!mapPin(b.sda,zhiyu_i2c_pins[2*i])||!mapPin(b.scl,zhiyu_i2c_pins[2*i+1])) goto failed;
         b.io.configure({&b,[](void *p,bool h){line(static_cast<Bus*>(p)->sda,h);},
             [](void *p,bool h){line(static_cast<Bus*>(p)->scl,h);},
             [](void *p){return bool(static_cast<Bus*>(p)->sda.reg.read(4)&1);},
@@ -163,7 +163,7 @@ bool ampsProbe() {
     for(unsigned n=0;n<6;++n) {
         unsigned id=0;
         if(!read(n,AW88261_ID_REG,id)||id!=0x2113) {
-            IOLog("ErhaiAudio: amp probe bus %u address %#x id %#x\n",n/3,0x34+n%3,id); goto failed;
+            IOLog("ZhiyuAudio: amp probe bus %u address %#x id %#x\n",n/3,0x34+n%3,id); goto failed;
         }
         ++identified;
     }
@@ -174,7 +174,7 @@ bool ampsProbe() {
         if(!preset(n)) goto failed;
     }
     finishBurst();
-    IOLog("ErhaiAudio: all six AW88261 identified, Music profile loaded, I2C hub pins restored\n");
+    IOLog("ZhiyuAudio: all six AW88261 identified, Music profile loaded, I2C hub pins restored\n");
     return true;
 failed:
     if(programmed) ampsOff(nullptr);

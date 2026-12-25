@@ -6,7 +6,7 @@
 #include "SoundWire.h"
 #include "ZhiyuMicBoard.h"
 
-namespace erhai {
+namespace zhiyu {
 namespace {
 constexpr unsigned fifoStatus=0x5050, irqStatus=0x5000, irqClear=0x5008;
 constexpr unsigned transactionErrors=(1u<<4)|(1u<<5)|(1u<<6)|(1u<<7)|(1u<<9)|(1u<<19);

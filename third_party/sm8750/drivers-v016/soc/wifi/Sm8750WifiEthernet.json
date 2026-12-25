@@ -1,7 +1,7 @@
 {
   "copyright": "Copyright © 2026 Leo Zhang",
   "name": "Sm8750WifiEthernet",
-  "bundle": "org.erhai.driver.Sm8750WifiEthernet",
+  "bundle": "org.zhiyu.driver.Sm8750WifiEthernet",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/Sm8750WifiEthernet/objects.json",
   "start": "_native_kext_start",
@@ -14,17 +14,17 @@
     "com.apple.kpi.mach": "18.0.0",
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
-    "org.erhai.driver.Sm8750Wifi": "1.0.0"
+    "org.zhiyu.driver.Sm8750Wifi": "1.0.0"
   },
   "personalities": {
     "Sm8750WifiEthernet": {
-      "CFBundleIdentifier": "org.erhai.driver.Sm8750WifiEthernet",
+      "CFBundleIdentifier": "org.zhiyu.driver.Sm8750WifiEthernet",
       "IOClass": "Sm8750WifiEthernet",
       "IOProviderClass": "Sm8750Wifi",
       "IOMatchCategory": "Sm8750WifiEthernet"
     },
     "Sm8750Wifi80211": {
-      "CFBundleIdentifier": "org.erhai.driver.Sm8750WifiEthernet",
+      "CFBundleIdentifier": "org.zhiyu.driver.Sm8750WifiEthernet",
       "IOClass": "Sm8750Wifi80211",
       "IOProviderClass": "Sm8750Wifi",
       "IOMatchCategory": "Sm8750WifiEthernet",

@@ -137,8 +137,8 @@ static uint32_t graph_open(uint8_t *out, uint32_t capacity, uint32_t port, uint3
 
 void ar_sm8750_tdm(ArTdm *t)
 {
-    t->lpaif_type = LPAIF; t->intf_idx = 1; t->sync_src = 1; t->data_out_enable = 1; t->slot_mask = (1u << ERHAI_AUDIO_TDM_SLOTS) - 1;
-    t->slots = ERHAI_AUDIO_TDM_SLOTS; t->slot_width = ERHAI_AUDIO_SLOT_WIDTH; t->sync_mode = 0; t->invert_sync = 0; t->data_delay = 0;
+    t->lpaif_type = LPAIF; t->intf_idx = 1; t->sync_src = 1; t->data_out_enable = 1; t->slot_mask = (1u << ZHIYU_AUDIO_TDM_SLOTS) - 1;
+    t->slots = ZHIYU_AUDIO_TDM_SLOTS; t->slot_width = ZHIYU_AUDIO_SLOT_WIDTH; t->sync_mode = 0; t->invert_sync = 0; t->data_delay = 0;
 }
 
 unsigned ar_channel_map(unsigned channels, uint8_t map[8])
@@ -257,8 +257,8 @@ uint32_t ar_config_speaker_mfc(uint8_t *out, uint32_t capacity, uint32_t port, u
     const uint32_t cmd = cmd_payload_start(&w);
     mfc_output(&w, AR_IID_SPK_MFC, f, 0);
     const uint32_t mixing = param_begin(&w, AR_IID_SPK_MFC, 0x0800101fu);
-    for (unsigned i = 0; i < sizeof(erhai_speaker_mix) / sizeof(*erhai_speaker_mix); ++i)
-        put32(&w, erhai_speaker_mix[i]);
+    for (unsigned i = 0; i < sizeof(zhiyu_speaker_mix) / sizeof(*zhiyu_speaker_mix); ++i)
+        put32(&w, zhiyu_speaker_mix[i]);
     param_end(&w, mixing);
     cmd_payload_end(&w, cmd);
     return finish(&w);

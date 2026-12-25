@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// The link between ErhaiPower (sole owner of PMIC_RTR_ADSP_APPS) and ErhaiPenCharger
-// (the CPS8601 inductive pen charger). ErhaiPower exports these C calls and forwards
+// The link between ZhiyuPower (sole owner of PMIC_RTR_ADSP_APPS) and ZhiyuPenCharger
+// (the CPS8601 inductive pen charger). ZhiyuPower exports these C calls and forwards
 // PMIC GLINK owner 0x8011 hboost requests/replies without depending on the pen driver.
 // Wire format reference: linux-sm8750 drivers/power/supply/cps8601.c (CPS8601_HBOOST_OWNER,
 // CPS8601_HBOOST_OPCODE, cps8601_glink_rx, cps8601_hboost_req) and stock OPD2413
@@ -9,7 +9,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace erhaipower {
+namespace zhiyupower {
 
 // PMIC GLINK header fields for the wireless pen hboost rail (cps8601.c:77-78,255-258).
 constexpr uint32_t kPenHboostOwner = 0x8011u;
@@ -36,7 +36,7 @@ enum class PenHboostStatus : uint8_t {
 };
 
 struct PenHboostState {
-    bool ready;                 // PMIC_RTR_ADSP_APPS is up and charger_pd is running (ErhaiPower pdUp)
+    bool ready;                 // PMIC_RTR_ADSP_APPS is up and charger_pd is running (ZhiyuPower pdUp)
     uint32_t pd;                // charger_pd generation (moves on charger_pd restart)
     uint32_t doneSeq;           // sequence of the last completed hboost request (0: none)
     uint8_t doneCode;           // voltage code of doneSeq
@@ -216,15 +216,15 @@ struct PenHboostBridge {
     }
 };
 
-}  // namespace erhaipower
+}  // namespace zhiyupower
 
 extern "C" {
-// Registers the pen charger wake callback (never called under runtime.lock). May attach before ErhaiPower starts.
-bool erhai_power_pen_attach(void (*wake)(void *ctx), void *ctx);
+// Registers the pen charger wake callback (never called under runtime.lock). May attach before ZhiyuPower starts.
+bool zhiyu_power_pen_attach(void (*wake)(void *ctx), void *ctx);
 // Withdraws the wake callback; on return no wake call runs or follows.
-void erhai_power_pen_detach(void);
-// Submits a new hboost voltage code (0 releases rail). Returns assigned sequence (>0), or 0 before ErhaiPower starts.
-uint32_t erhai_power_pen_hboost_request(uint8_t code);
+void zhiyu_power_pen_detach(void);
+// Submits a new hboost voltage code (0 releases rail). Returns assigned sequence (>0), or 0 before ZhiyuPower starts.
+uint32_t zhiyu_power_pen_hboost_request(uint8_t code);
 // Snapshots GLINK readiness, charger_pd generation, and the last completed request outcome.
-void erhai_power_pen_hboost_state(erhaipower::PenHboostState *out);
+void zhiyu_power_pen_hboost_state(zhiyupower::PenHboostState *out);
 }

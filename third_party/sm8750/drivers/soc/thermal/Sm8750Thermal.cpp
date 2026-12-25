@@ -31,7 +31,7 @@ extern "C" {
 void adreno830_dcvs_park(void);
 void adreno830_dcvs_park_if_above(uint32_t requiredKhz);
 // The fused bin's GPU levels in kHz, lowest first, up to the effective top; returns how many.
-uint32_t erhai_gpu_levels_khz(uint32_t *khz, uint32_t capacity);
+uint32_t zhiyu_gpu_levels_khz(uint32_t *khz, uint32_t capacity);
 // The reported thermal state (envelope::Stage), -1 while unknown: before the first poll and after stop.
 volatile int32_t sm8750_thermal_state = -1;
 int reboot_kernel(int howto, char *message);
@@ -49,19 +49,19 @@ static_assert(shouldPollXo(0) && shouldLog(0) && shouldPollXo(kLogPollTicks) && 
 int cpuMode = 2, fixed0 = 0, fixed1 = 0, cap0 = 0, cap1 = 0, allClusters = 0;
 bool lowPower = false;   // macOS Low Power Mode, from Sm8750Policy's "sm8750-thermal-profile"
 int config SYSCTL_HANDLER_ARGS;
-SYSCTL_NODE_MANUAL(_kern, OID_AUTO, erhai_cpu, CTLFLAG_RW, 0, "CPU frequency policy");
+SYSCTL_NODE_MANUAL(_kern, OID_AUTO, zhiyu_cpu, CTLFLAG_RW, 0, "CPU frequency policy");
 #define CPU_CTL(name, ptr, description) \
-    SYSCTL_OID_MANUAL(_kern_erhai_cpu, OID_AUTO, name, CTLTYPE_INT|CTLFLAG_RW|CTLFLAG_LOCKED, ptr, 0, config, "I", description)
+    SYSCTL_OID_MANUAL(_kern_zhiyu_cpu, OID_AUTO, name, CTLTYPE_INT|CTLFLAG_RW|CTLFLAG_LOCKED, ptr, 0, config, "I", description)
 CPU_CTL(mode, &cpuMode, "0 boot, 1 fixed, 2 schedutil governor");
 CPU_CTL(all_clusters, &allClusters, "Allow utility/background thread groups on all CPU clusters");
 CPU_CTL(fixed0_khz, &fixed0, "Domain 0 fixed kHz; 0 firmware maximum");
 CPU_CTL(fixed1_khz, &fixed1, "Domain 1 fixed kHz; 0 firmware maximum");
 CPU_CTL(cap0_khz, &cap0, "Domain 0 ceiling; 0 firmware maximum");
 CPU_CTL(cap1_khz, &cap1, "Domain 1 ceiling; 0 firmware maximum");
-struct sysctl_oid *controls[] = {&sysctl__kern_erhai_cpu, &sysctl__kern_erhai_cpu_mode,
-    &sysctl__kern_erhai_cpu_fixed0_khz, &sysctl__kern_erhai_cpu_fixed1_khz,
-    &sysctl__kern_erhai_cpu_cap0_khz, &sysctl__kern_erhai_cpu_cap1_khz,
-    &sysctl__kern_erhai_cpu_all_clusters};
+struct sysctl_oid *controls[] = {&sysctl__kern_zhiyu_cpu, &sysctl__kern_zhiyu_cpu_mode,
+    &sysctl__kern_zhiyu_cpu_fixed0_khz, &sysctl__kern_zhiyu_cpu_fixed1_khz,
+    &sysctl__kern_zhiyu_cpu_cap0_khz, &sysctl__kern_zhiyu_cpu_cap1_khz,
+    &sysctl__kern_zhiyu_cpu_all_clusters};
 uint64_t nowUs(void *) {
     uint64_t ns;
     absolutetime_to_nanoseconds(mach_absolute_time(), &ns);
@@ -539,7 +539,7 @@ void Sm8750Thermal::poll() {
     const uint64_t nowMs = nowUs(nullptr) / 1000;
     applyClassPolicy();
     uint32_t gpuLevels[scmi::kMaxLevels];
-    uint32_t gpuLevelCount = erhai_gpu_levels_khz(gpuLevels, scmi::kMaxLevels);
+    uint32_t gpuLevelCount = zhiyu_gpu_levels_khz(gpuLevels, scmi::kMaxLevels);
     if (gpuLevelCount > scmi::kMaxLevels) gpuLevelCount = scmi::kMaxLevels;
     zones.setMaxState(envelope::kGpu, gpuLevelCount ? gpuLevelCount - 1 : 0);
     bool critical = false;
@@ -547,7 +547,7 @@ void Sm8750Thermal::poll() {
         if (!tm[c].base) continue;
         int peak = -2049, passivePeak = -2049;
         unsigned hottest = 0, valid = 0;
-        for (unsigned s = 0; s < erhai::tsens[c].count && s < envelope::Zones::kTsensSensors; ++s) {
+        for (unsigned s = 0; s < zhiyu::tsens[c].count && s < envelope::Zones::kTsensSensors; ++s) {
             // Linux tsens_read_temp (drivers/thermal/qcom/tsens.c, MAX_READ_RETRY): up to three reads for a sample with the
             // VALID bit; without one, the second read when it equals the first, else the third when it equals the second.
             uint32_t reads[3] = {}, raw = 0;
@@ -565,9 +565,9 @@ void Sm8750Thermal::poll() {
             if (temp & 0x800) temp -= 4096;
             if (temp > peak) { peak = temp; hottest = s; }
             ++valid;
-            if (temp * 100 >= erhai::criticalMilliC) critical = true;
+            if (temp * 100 >= zhiyu::criticalMilliC) critical = true;
             zones.sample(zones.tsens[c][s], temp * 100, nowMs);
-            if (c < 3 && s >= 1 && s <= erhai::tsens[c].passiveLast && temp > passivePeak) passivePeak = temp;
+            if (c < 3 && s >= 1 && s <= zhiyu::tsens[c].passiveLast && temp > passivePeak) passivePeak = temp;
         }
         if (c < 3 && passivePeak > -2049) hottestDeciC[c] = passivePeak;
         if (doLog || critical) {
@@ -586,7 +586,7 @@ void Sm8750Thermal::poll() {
                 if (pct < speedPct) speedPct = pct;
             }
         }
-        publishThermalPressure(envelope::Stage::Critical, speedPct, erhai::criticalMilliC / 100);
+        publishThermalPressure(envelope::Stage::Critical, speedPct, zhiyu::criticalMilliC / 100);
         adreno830_dcvs_park();
         if (!halting) {
             halting = true;
@@ -680,7 +680,7 @@ void Sm8750Thermal::cleanup() {
 bool Sm8750Thermal::prepareHardware() {
     if (!connectorLock) __atomic_store_n(&connectorLock, IOSimpleLockAlloc(), __ATOMIC_RELEASE);
     for (unsigned c = 0; c < 4; ++c) {
-        if (!tm[c].open(erhai::tsens[c].tm, 4096))
+        if (!tm[c].open(zhiyu::tsens[c].tm, 4096))
             IOLog("Sm8750Thermal: cannot map TSENS%u\n", c);
     }
     loop = IOWorkLoop::workLoop();

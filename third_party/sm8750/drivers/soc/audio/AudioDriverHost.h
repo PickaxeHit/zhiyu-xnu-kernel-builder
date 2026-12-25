@@ -6,7 +6,7 @@
 #include <IOKit/IOUserClient.h>
 #include <kern/task.h>
 
-#define ERHAI_AUDIO_DRIVER_HOST_ENTITLEMENT "com.apple.private.audio.driver-host"
+#define ZHIYU_AUDIO_DRIVER_HOST_ENTITLEMENT "com.apple.private.audio.driver-host"
 
 struct AudioDriverHost {
     bool entitled, platform;
@@ -14,7 +14,7 @@ struct AudioDriverHost {
 };
 
 inline AudioDriverHost audioDriverHost(task_t task) {
-    OSObject *value = IOUserClient::copyClientEntitlement(task, ERHAI_AUDIO_DRIVER_HOST_ENTITLEMENT);
+    OSObject *value = IOUserClient::copyClientEntitlement(task, ZHIYU_AUDIO_DRIVER_HOST_ENTITLEMENT);
     const bool entitled = value && value != kOSBooleanFalse;
     if (value) value->release();
     return {entitled, task_get_platform_binary(task) != 0};

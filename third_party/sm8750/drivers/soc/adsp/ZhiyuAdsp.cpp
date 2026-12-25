@@ -10,7 +10,7 @@
 extern "C" void sm8750_adsp_wake_drain(void);
 
 namespace {
-constexpr char property[]="ErhaiChargerServiceState";
+constexpr char property[]="ZhiyuChargerServiceState";
 IOService *owner;
 thread_call_t notify;
 uint32_t domainState,domainGeneration,sequence;
@@ -35,25 +35,25 @@ bool publish(){
 }
 // All changes come from the DSP thread. QRTR has released its lock here.
 // Publish the new level first; arbitrary IOKit observers run off the DSP thread.
-extern "C" void erhai_adsp_charger_domain(uint32_t state,uint32_t generation) {
+extern "C" void zhiyu_adsp_charger_domain(uint32_t state,uint32_t generation) {
     if(domainState==state && domainGeneration==generation)return;
     domainState=state;domainGeneration=generation;++sequence;
     publish();thread_call_enter(notify);
 }
-extern "C" void erhai_adsp_charger_transport_lost() {
-    erhai_adsp_charger_domain(0,domainGeneration);
+extern "C" void zhiyu_adsp_charger_transport_lost() {
+    zhiyu_adsp_charger_domain(0,domainGeneration);
 }
-extern "C" void erhai_adsp_publish_irq(bool attached,uint32_t spi) {
+extern "C" void zhiyu_adsp_publish_irq(bool attached,uint32_t spi) {
     if(!owner) return;
     OSDictionary *d=OSDictionary::withCapacity(2);
     bool ok=d && d->setObject("Attached",attached?kOSBooleanTrue:kOSBooleanFalse) &&
-        number(d,"Spi",spi,32) && owner->setProperty("ErhaiAdspIrq",d);
+        number(d,"Spi",spi,32) && owner->setProperty("ZhiyuAdspIrq",d);
     if(d)d->release();
-    if(!ok)owner->removeProperty("ErhaiAdspIrq");
+    if(!ok)owner->removeProperty("ZhiyuAdspIrq");
 }
 
-class ErhaiAdsp : public IOService {
-    OSDeclareDefaultStructors(ErhaiAdsp);
+class ZhiyuAdsp : public IOService {
+    OSDeclareDefaultStructors(ZhiyuAdsp);
 public:
     bool start(IOService *provider) override {
         if (!IOService::start(provider) || owner) return false;
@@ -75,4 +75,4 @@ public:
         return IOService::callPlatformFunction(name, wait, p1, p2, p3, p4);
     }
 };
-OSDefineMetaClassAndStructors(ErhaiAdsp, IOService)
+OSDefineMetaClassAndStructors(ZhiyuAdsp, IOService)

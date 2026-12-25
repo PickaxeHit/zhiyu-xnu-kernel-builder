@@ -12,7 +12,7 @@
 #include "Aw88480Tables.h"
 #include "Sm8750BitI2c.h"
 
-namespace erhai {
+namespace zhiyu {
 namespace {
 
 constexpr uint16_t kPid2418 = 0x2418u;
@@ -96,7 +96,7 @@ void delayUs(void *, unsigned us) {
 
 bool mapPin(Pin &pin, unsigned number, bool allowClaimEgpio = false) {
     if (pin.reg.map) return true;
-    if (!pin.reg.open(ERHAI_AUDIO_TLMM + number * 0x1000ULL, 4096)) return false;
+    if (!pin.reg.open(ZHIYU_AUDIO_TLMM + number * 0x1000ULL, 4096)) return false;
     pin.ctl = pin.reg.read(0);
     pin.io = pin.reg.read(4);
     if (!allowClaimEgpio && foreign(pin.ctl)) {
@@ -270,7 +270,7 @@ bool tdmPins(bool enable) {
     }
     for (unsigned i = 0; i < 4; ++i) {
         Pin &pin = gTdm[i];
-        if (!mapPin(pin, erhai_tdm_pins[i])) {
+        if (!mapPin(pin, zhiyu_tdm_pins[i])) {
             tdmPins(false);
             return false;
         }
@@ -279,7 +279,7 @@ bool tdmPins(bool enable) {
         pin.reg.write(0, cfg);
         if (pin.reg.read(0) != cfg) {
             IOLog("ZhiyuAudio: TDM gpio%u readback mismatch (wrote %#x read %#x)\n",
-                  erhai_tdm_pins[i], cfg, pin.reg.read(0));
+                  zhiyu_tdm_pins[i], cfg, pin.reg.read(0));
             tdmPins(false);
             return false;
         }
@@ -289,7 +289,7 @@ bool tdmPins(bool enable) {
 
 bool ampsProbe() {
     bool programmed = false;
-    if (!mapPin(gBus.sda, erhai_i2c_pins[0]) || !mapPin(gBus.scl, erhai_i2c_pins[1])) goto failed;
+    if (!mapPin(gBus.sda, zhiyu_i2c_pins[0]) || !mapPin(gBus.scl, zhiyu_i2c_pins[1])) goto failed;
     gBus.io.configure({
         &gBus,
         [](void *p, bool h) { line(static_cast<Bus *>(p)->sda, h); },
@@ -326,7 +326,7 @@ bool ampsProbe() {
 
     finishBurst();
     IOLog("ZhiyuAudio: all 4 AW88480 (PID %#x) probed on GPIO %u/%u, Music profiles loaded\n",
-          kPid2418, erhai_i2c_pins[0], erhai_i2c_pins[1]);
+          kPid2418, zhiyu_i2c_pins[0], zhiyu_i2c_pins[1]);
     return true;
 
 failed:
@@ -394,4 +394,4 @@ failure:
     return -1;
 }
 
-} // namespace erhai
+} // namespace zhiyu

@@ -15,9 +15,9 @@
 #include "Sm8750Gpr.h"
 #include "Sm8750AdspContract.h"
 #include "Sm8750PowerContract.h"
-extern "C" void erhai_adsp_irq_counters(uint64_t *irqs,uint64_t *wakeups,uint64_t *fallbacks);
+extern "C" void zhiyu_adsp_irq_counters(uint64_t *irqs,uint64_t *wakeups,uint64_t *fallbacks);
 namespace {
-using namespace erhai;
+using namespace zhiyu;
 // Linux AudioReach constrains playback periods to 480-frame (10 ms) steps (q6apm-dai.c); depth=4 (40 ms in-flight).
 constexpr unsigned periodFrames=480, periodBytes=periodFrames*4*sizeof(int16_t), depth=4;
 constexpr unsigned queueSize=40, slots=16;
@@ -76,7 +76,7 @@ void linkState(void *,int state) {
     IOLockLock(lock);
     const bool changed=link.state(state);
     wake(); IOLockUnlock(lock);
-    if(changed) IOLog("ErhaiAudio: adsp_apps link callback up=%d\n",state);
+    if(changed) IOLog("ZhiyuAudio: adsp_apps link callback up=%d\n",state);
 }
 void receive(void *,const uint8_t *data,uint32_t size) {
     const uint64_t rxTime=mach_absolute_time();
@@ -91,7 +91,7 @@ void running(void *,int out,int input) {
     const bool wasOut=requested;
     requested=out;
     if(out && !wasOut) ++playbackEpoch;
-    erhaicapture::requestLocked(input);
+    zhiyucapture::requestLocked(input);
     wake(); IOLockUnlock(lock);
 }
 unsigned play(void *,const int16_t *,unsigned count) {
@@ -109,22 +109,22 @@ void control(void *,int level,int muted) {
     IOLockLock(lock);
     if(level>=0) volume=level>100?100:level;
     if(muted>=0) mute=muted;
-    const uint32_t gainQ15=mute?0u:uint32_t(erhai_output_volume_q15(int(volume)));
+    const uint32_t gainQ15=mute?0u:uint32_t(zhiyu_output_volume_q15(int(volume)));
     IOLockUnlock(lock);
     if(service) service->setProperty("PlaybackGainQ15",gainQ15,32);
 }
 unsigned capture(void *,int16_t *stereo,unsigned count) {
     IOLockLock(lock);
-    unsigned n=inputAvailable ? erhaicapture::popLocked(stereo,count) : 0;
+    unsigned n=inputAvailable ? zhiyucapture::popLocked(stereo,count) : 0;
     IOLockUnlock(lock);
     return n;
 }
 void inputControl(void *,int level,int muted) {
     IOLockLock(lock);
-    erhaicapture::controlLocked(level,muted);
+    zhiyucapture::controlLocked(level,muted);
     IOLockUnlock(lock);
 }
-const Sm8750PcmTransport transport={"Erhai AudioReach",nullptr,periodFrames*depth,240u*4u,
+const Sm8750PcmTransport transport={"Zhiyu AudioReach",nullptr,periodFrames*depth,240u*4u,
                                     running,play,capture,control,inputControl,bindOutput};
 
 void publishReady(bool out,bool input) {
@@ -158,10 +158,10 @@ void fill(unsigned slot,bool pullNow,uint64_t hostTime) {
         stats.missingFrames+=periodFrames-n;
     }
     IOLockUnlock(lock);
-    const int32_t gain=muted?0:erhai_output_volume_q15(int(vol));
+    const int32_t gain=muted?0:zhiyu_output_volume_q15(int(vol));
     for(unsigned j=0;j<n;++j) {
-        int left=erhai_output_scale_sample(stereo[2*j],gain);
-        int right=erhai_output_scale_sample(stereo[2*j+1],gain);
+        int left=zhiyu_output_scale_sample(stereo[2*j],gain);
+        int right=zhiyu_output_scale_sample(stereo[2*j+1],gain);
         *dst++=left; *dst++=right; *dst++=left; *dst++=right;
     }
     if(n<periodFrames) bzero(dst,(periodFrames-n)*8);
@@ -189,7 +189,7 @@ void speakerPlan() {
 bool beginGraph(uint32_t epoch) {
     attemptedEpoch=openedEpoch=epoch;
     if(!preparePlaybackHardware()) {
-        IOLog("ErhaiAudio: playback hardware preparation failed\n");
+        IOLog("ZhiyuAudio: playback hardware preparation failed\n");
         service->setProperty("PlaybackStartupPhase","hardware preparation failed; tried again at the next open");
         return false;
     }
@@ -204,7 +204,7 @@ bool beginGraph(uint32_t epoch) {
         auto *steps=ar_speaker_steps(&n);
         ar_seq_init_cleanup(&seq,steps,n,AR_PORT_APM,AR_PORT_PRM,0x1000+(generation++%255)*0x200,&plan,leftovers.handle);
         cleaning=true;
-        IOLog("ErhaiAudio: clearing the unconfirmed state of the last speaker graph before this open\n");
+        IOLog("ZhiyuAudio: clearing the unconfirmed state of the last speaker graph before this open\n");
     } else {
         const bool holdClock=!sm8750power::llccIslandReady();
         acquiringHeldClock=!tdmClockHeld && holdClock;
@@ -213,7 +213,7 @@ bool beginGraph(uint32_t epoch) {
         ar_seq_init(&seq,steps,n,AR_PORT_APM,AR_PORT_PRM,0x1000+(generation++%255)*0x200,&plan);
         cleaning=false;
     }
-    erhai_adsp_irq_counters(&sessionIrqStart,&sessionWakeStart,&sessionFallbackStart);
+    zhiyu_adsp_irq_counters(&sessionIrqStart,&sessionWakeStart,&sessionFallbackStart);
     priming=false; primeHaveBase=false; readyNotified=false;
     started=true; setStreaming(false);
     return true;
@@ -222,7 +222,7 @@ void closeGraph(uint32_t currentEpoch) {
     if(cleaning) {
         leftovers.cleaned(seq);
         tdmClockHeld=false; cleaning=false; started=false;
-        IOLog("ErhaiAudio: speaker cleanup %s, undo answers refused %u, unanswered %u\n",
+        IOLog("ZhiyuAudio: speaker cleanup %s, undo answers refused %u, unanswered %u\n",
               leftovers.uncertain?"unconfirmed":"done",seq.undo_errors,seq.timeouts);
         IOLockLock(lock);
         const bool wanted=requested && playbackEpoch==openedEpoch;
@@ -235,7 +235,7 @@ void closeGraph(uint32_t currentEpoch) {
     if(acquiringHeldClock && seq.done>=1 && !seq.dsp_down) {
         tdmClockHeld=true;
         service->setProperty("PlaybackPRMHeldForIsland",kOSBooleanTrue);
-        IOLog("ErhaiAudio: holding TDM PRM clock across closes (LLCC ISLAND1 not reserved)\n");
+        IOLog("ZhiyuAudio: holding TDM PRM clock across closes (LLCC ISLAND1 not reserved)\n");
     }
     if(releasingHeldClock && !seq.undo_errors && !seq.dsp_down) {
         tdmClockHeld=false;
@@ -266,8 +266,8 @@ void closeGraph(uint32_t currentEpoch) {
     service->setProperty("PlaybackLastMaxReturnUs",snap.maxReturnUs,64);
     service->setProperty("PlaybackUnconfirmedClose",leftovers.uncertain?kOSBooleanTrue:kOSBooleanFalse);
     uint64_t irqNow=0, wakeNow=0, fallbackNow=0;
-    erhai_adsp_irq_counters(&irqNow,&wakeNow,&fallbackNow);
-    erhai_log::logf("ErhaiAudio: ",
+    zhiyu_adsp_irq_counters(&irqNow,&wakeNow,&fallbackNow);
+    zhiyu_log::logf("ZhiyuAudio: ",
           "playback stats session %u periods %llu zero-pad %llu missing-frames %llu dropped-frames %llu fifo-min %u fifo-max %u max-return-us %llu adsp-irqs %llu adsp-wakeups %llu adsp-fallbacks %llu",
           graphStarts,(unsigned long long)snap.periods,(unsigned long long)snap.zeroPadPeriods,
           (unsigned long long)snap.missingFrames,(unsigned long long)snap.droppedFrames,
@@ -275,7 +275,7 @@ void closeGraph(uint32_t currentEpoch) {
           (unsigned long long)(irqNow-sessionIrqStart),
           (unsigned long long)(wakeNow-sessionWakeStart),
           (unsigned long long)(fallbackNow-sessionFallbackStart));
-    IOLog("ErhaiAudio: graph closed error %d step %s status %#x undo errors %u, returned periods %u, starts %u stops %u\n",
+    IOLog("ZhiyuAudio: graph closed error %d step %s status %#x undo errors %u, returned periods %u, starts %u stops %u\n",
           seq.error,ar_seq_step_name(&seq,seq.failed_step),seq.error_status,seq.undo_errors,pump.returned,
           graphStarts,graphStops);
     // A stream that ran and then failed is rebuilt for the same open.
@@ -306,7 +306,7 @@ void advance(uint64_t now,bool output,bool allowCommand,uint32_t currentEpoch) {
         setStreaming(true);
         ++graphStarts;
         service->setProperty("PlaybackGraphStarts",graphStarts,32);
-        IOLog("ErhaiAudio: speaker graph running, handle %#x, period %u frames, starts %u\n",
+        IOLog("ZhiyuAudio: speaker graph running, handle %#x, period %u frames, starts %u\n",
               seq.handle,periodFrames,graphStarts);
     }
     if(streaming) {
@@ -330,7 +330,7 @@ void packet(const Message &m) {
         if(!replies || result==SpfIsReady) {
             GprPacket packet={};
             const int decoded=gpr_decode(m.bytes,m.size,&packet);
-            IOLog("ErhaiAudio: SPF rx decode %d result %d opcode %#x token %u dst_port %#x status %#x\n",
+            IOLog("ZhiyuAudio: SPF rx decode %d result %d opcode %#x token %u dst_port %#x status %#x\n",
                   decoded,result,packet.opcode,packet.token,packet.dst_port,probe.last_status);
         }
         return;
@@ -371,17 +371,17 @@ void packet(const Message &m) {
             }
         }
     }
-    erhaicapture::packet(m.bytes,m.size,answer,kind);
+    zhiyucapture::packet(m.bytes,m.size,answer,kind);
 }
 void worker(void *,wait_result_t) {
     service->setProperty("PlaybackStartupPhase","waiting for channel registration");
-    IOLog("ErhaiAudio: playback worker entered\n");
+    IOLog("ZhiyuAudio: playback worker entered\n");
     IOLockLock(lock);
     while (!gChannelRegistrationComplete)
         IOLockSleep(lock,&gChannelRegistrationComplete,THREAD_UNINT);
     bool registered = channel != nullptr;
     IOLockUnlock(lock);
-    IOLog("ErhaiAudio: initialization gate released, channel registered=%d\n",registered);
+    IOLog("ZhiyuAudio: initialization gate released, channel registered=%d\n",registered);
     if (!registered) {
         IOLockFree(lock);
         lock = nullptr;
@@ -389,7 +389,7 @@ void worker(void *,wait_result_t) {
     }
     nanoseconds_to_absolutetime(uint64_t(periodFrames)*1000000000ULL/48000ULL,&periodTicks);
     service->setProperty("PlaybackStartupPhase","waiting for channel up");
-    const bool captureResources=erhaicapture::initialize(service,lock,channel,wake);
+    const bool captureResources=zhiyucapture::initialize(service,lock,channel,wake);
     bool spfAnnounced=false;
     uint64_t dspCheck=0, droppedSeen=0;
     Sm8750AdspHealth health={};
@@ -410,20 +410,20 @@ void worker(void *,wait_result_t) {
         if(now>=dspCheck) { sm8750_adsp_health(&health); dspCheck=now+100; }
         const unsigned events=dsp.observe(seen,health.fatal_reports,health.fatal!=0);
         if(events&DspSession::Lost) {
-            IOLog("ErhaiAudio: DSP state lost (channel %s, fatal reports %u%s): graphs unwound, rebuilt on the next link\n",
+            IOLog("ZhiyuAudio: DSP state lost (channel %s, fatal reports %u%s): graphs unwound, rebuilt on the next link\n",
                   seen.up?"up":"down",health.fatal_reports,health.fatal?", fatal now":"");
             tdmClockHeld=false; acquiringHeldClock=releasingHeldClock=false;
             if(started) abortGraph(ArSeqErrDspDown,true);
-            erhaicapture::disconnect(true);
+            zhiyucapture::disconnect(true);
             service->setProperty("PlaybackStartupPhase","waiting for the DSP to come back");
             service->setProperty("CaptureStartupPhase","waiting for the DSP to come back");
         }
         if(events&DspSession::Back) {
-            IOLog("ErhaiAudio: adsp_apps link up: probing SPF\n");
+            IOLog("ZhiyuAudio: adsp_apps link up: probing SPF\n");
             gpr_spf_init(&probe,GPR_PORT_APM,0);
             probeDeadline=0; spfAnnounced=false;
             leftovers.reset();
-            erhaicapture::reconnect();
+            zhiyucapture::reconnect();
             service->setProperty("PlaybackStartupPhase","probing SPF");
         }
         if(has) packet(m);
@@ -434,7 +434,7 @@ void worker(void *,wait_result_t) {
             if(bytes) {
                 const int result=sm8750_adsp_send(channel,message,bytes);
                 if(probe.queries==1) {
-                    IOLog("ErhaiAudio: first SPF enqueue rc %d token %u port %#x bytes %u\n",result,probe.token,probe.port,bytes);
+                    IOLog("ZhiyuAudio: first SPF enqueue rc %d token %u port %#x bytes %u\n",result,probe.token,probe.port,bytes);
                     service->setProperty("PlaybackFirstSpfEnqueueResult",uint64_t(uint32_t(result)),32);
                 }
                 service->setProperty("PlaybackSpfQueries",probe.queries,32);
@@ -451,7 +451,7 @@ void worker(void *,wait_result_t) {
                 service->setProperty("PlaybackAmplifiers",amps.ready?"ready":"probe failed; probed again at the next open");
             }
             service->setProperty("PlaybackStartupPhase","ready");
-            IOLog("ErhaiAudio: AudioReach transports ready (amplifiers %s)\n",amps.ready?"ready":"probed again at the next open");
+            IOLog("ZhiyuAudio: AudioReach transports ready (amplifiers %s)\n",amps.ready?"ready":"probed again at the next open");
         }
         const bool ready=!dsp.down && spfAnnounced;
         if(ready && output && !started && attemptedEpoch!=epoch && !beginGraph(epoch)) {
@@ -459,21 +459,21 @@ void worker(void *,wait_result_t) {
             failedEpoch=epoch;
             notifyStopped();
         }
-        if(started) advance(now,output && openedEpoch==epoch && !dsp.down,!erhaicapture::commandPending(),epoch);
+        if(started) advance(now,output && openedEpoch==epoch && !dsp.down,!zhiyucapture::commandPending(),epoch);
         if(output && !started && !ready && failedEpoch!=epoch) {
             failedEpoch=epoch;
             notifyStopped();
         }
-        if(probe.state==SpfReady || erhaicapture::active())
-            erhaicapture::advance(now,!started || seq.state!=ArSeqWaiting);
-        publishReady(ready,ready && erhaicapture::usable());
+        if(probe.state==SpfReady || zhiyucapture::active())
+            zhiyucapture::advance(now,!started || seq.state!=ArSeqWaiting);
+        publishReady(ready,ready && zhiyucapture::usable());
         IOLockLock(lock);
         // Run a pending new open after its previous graph has finished unwinding.
         bool needStart=(available && requested && !started && attemptedEpoch!=playbackEpoch) ||
-                       (inputAvailable && !erhaicapture::active() && erhaicapture::needsStartLocked());
+                       (inputAvailable && !zhiyucapture::active() && zhiyucapture::needsStartLocked());
         if(!wakeup && !rx.count && !needStart) {
-            if(started || erhaicapture::active() || (link.up && !dsp.down && probe.state!=SpfReady)) {
-                const unsigned waitMs=(started||erhaicapture::active())?10:100;
+            if(started || zhiyucapture::active() || (link.up && !dsp.down && probe.state!=SpfReady)) {
+                const unsigned waitMs=(started||zhiyucapture::active())?10:100;
                 const uint64_t sleepStart=nowMs();
                 uint64_t deadline;
                 clock_interval_to_deadline(waitMs,kMillisecondScale,&deadline);
@@ -497,8 +497,8 @@ extern "C" const Sm8750PcmTransport *sm8750_pcm_dsp() {
     IOLockLock(lock); bool ready=available||inputAvailable; IOLockUnlock(lock);
     return ready?&transport:nullptr;
 }
-class ErhaiAudio : public IOService {
-    OSDeclareDefaultStructors(ErhaiAudio);
+class ZhiyuAudio : public IOService {
+    OSDeclareDefaultStructors(ZhiyuAudio);
 public:
     bool start(IOService *provider) override {
         if(!IOService::start(provider)||service) return false;
@@ -508,7 +508,7 @@ public:
         setProperty("PlaybackStartupPhase","starting worker");
         setProperty("PlaybackTransportReady",kOSBooleanFalse);
         setProperty("CaptureTransportReady",kOSBooleanFalse);
-        setProperty("PlaybackGainQ15",uint64_t(erhai_output_volume_q15(int(volume))),32);
+        setProperty("PlaybackGainQ15",uint64_t(zhiyu_output_volume_q15(int(volume))),32);
         thread_t th=THREAD_NULL;
         if(kernel_thread_start(worker,nullptr,&th)!=KERN_SUCCESS) {
             service=nullptr; IOLockFree(lock); lock=nullptr;
@@ -526,4 +526,4 @@ public:
         return true;
     }
 };
-OSDefineMetaClassAndStructors(ErhaiAudio,IOService)
+OSDefineMetaClassAndStructors(ZhiyuAudio,IOService)

@@ -17,7 +17,7 @@ extern "C" IOReturn armcpu_spi_attach(uint32_t, bool, void (*)(void *), void *, 
 namespace sm8750bt {
 
 // Race-free wait generation gate (same assert_wait + generation recheck pattern as KeyboardUart.cpp).
-struct ErhaiBtWakeGate {
+struct ZhiyuBtWakeGate {
   volatile uint32_t gen = 0;
 
   uint32_t load() const { return __atomic_load_n(&gen, __ATOMIC_SEQ_CST); }
@@ -52,7 +52,7 @@ struct ErhaiBtWakeGate {
 };
 
 // SM8750 GENI UART S_IRQ_EN narrowing and W1C clearing (Linux include/linux/soc/qcom/geni-se.h, qcom_geni_serial.c).
-struct ErhaiBtGeniIrqOps {
+struct ZhiyuBtGeniIrqOps {
   static constexpr uint32_t kRegSIrqStatus = 0x640u, kRegSIrqEn = 0x644u, kRegSIrqClear = 0x648u,
                             kRegSIrqEnSet = 0x64cu, kRegSIrqEnClear = 0x650u,
                             kRegRxFifoStatus = 0x804u, kRegSeIrqEn = 0xe1cu;
@@ -101,15 +101,15 @@ struct ErhaiBtGeniIrqOps {
 };
 
 #ifdef KERNEL
-static_assert(ErhaiBtGeniIrqOps::kRegSIrqStatus == kSIrqStatus &&
-              ErhaiBtGeniIrqOps::kRegSIrqEn == kSIrqEn &&
-              ErhaiBtGeniIrqOps::kRegSIrqClear == kSIrqClear &&
-              ErhaiBtGeniIrqOps::kRegRxFifoStatus == kRxFifoStatus &&
-              ErhaiBtGeniIrqOps::kRegSeIrqEn == kSeIrqEn &&
-              ErhaiBtGeniIrqOps::kBitRxIrqs == (kSRxFifoWatermark | kSRxFifoLast),
+static_assert(ZhiyuBtGeniIrqOps::kRegSIrqStatus == kSIrqStatus &&
+              ZhiyuBtGeniIrqOps::kRegSIrqEn == kSIrqEn &&
+              ZhiyuBtGeniIrqOps::kRegSIrqClear == kSIrqClear &&
+              ZhiyuBtGeniIrqOps::kRegRxFifoStatus == kRxFifoStatus &&
+              ZhiyuBtGeniIrqOps::kRegSeIrqEn == kSeIrqEn &&
+              ZhiyuBtGeniIrqOps::kBitRxIrqs == (kSRxFifoWatermark | kSRxFifoLast),
               "GENI IRQ register mismatch");
 
-struct ErhaiBtUartIrq {
+struct ZhiyuBtUartIrq {
   IOSimpleLock *lock = nullptr;
   IOLock *wakeLock = nullptr;
   void *wakeEvent = nullptr;
@@ -117,7 +117,7 @@ struct ErhaiBtUartIrq {
   bool attached = false, hasSavedSIrqEn = false;
   uint32_t savedSIrqEn = 0;
   uint64_t irqCount = 0;
-  ErhaiBtWakeGate wake;
+  ZhiyuBtWakeGate wake;
 
   static uint32_t mmioRd(uintptr_t a)
   {
@@ -155,10 +155,10 @@ struct ErhaiBtUartIrq {
 
   static void onIrq(void *ctx)
   {
-    auto *s = static_cast<ErhaiBtUartIrq *>(ctx);
+    auto *s = static_cast<ZhiyuBtUartIrq *>(ctx);
     IOSimpleLockLock(s->lock);
     if (s->seVa) {
-      ErhaiBtGeniIrqOps::maskInIsr([&](uint32_t r) { return mmioRd(s->seVa + r); },
+      ZhiyuBtGeniIrqOps::maskInIsr([&](uint32_t r) { return mmioRd(s->seVa + r); },
                                    [&](uint32_t r, uint32_t v) { mmioWr(s->seVa + r, v); });
     }
     IOSimpleLockUnlock(s->lock);
@@ -171,7 +171,7 @@ struct ErhaiBtUartIrq {
     if (!lock) return;
     const IOInterruptState s = IOSimpleLockLockDisableInterrupt(lock);
     if (seVa) {
-      ErhaiBtGeniIrqOps::disarm([&](uint32_t r) { return mmioRd(seVa + r); },
+      ZhiyuBtGeniIrqOps::disarm([&](uint32_t r) { return mmioRd(seVa + r); },
                                 [&](uint32_t r, uint32_t v) { mmioWr(seVa + r, v); },
                                 savedSIrqEn, hasSavedSIrqEn);
     }
@@ -204,7 +204,7 @@ struct ErhaiBtUartIrq {
           if (!lock || !attached) return false;
           const IOInterruptState s = IOSimpleLockLockDisableInterrupt(lock);
           const bool ok = seVa != 0 &&
-                          ErhaiBtGeniIrqOps::arm([&](uint32_t r) { return mmioRd(seVa + r); },
+                          ZhiyuBtGeniIrqOps::arm([&](uint32_t r) { return mmioRd(seVa + r); },
                                                  [&](uint32_t r, uint32_t v) { mmioWr(seVa + r, v); },
                                                  savedSIrqEn, hasSavedSIrqEn);
           IOSimpleLockUnlockEnableInterrupt(lock, s);

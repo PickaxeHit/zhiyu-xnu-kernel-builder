@@ -16,7 +16,7 @@
 //     one deaf at the new speed, a missing rampatch, a pending sleep in the middle of the download;
 //   - and the invariants: no SE6/QUP2 access while unclocked, no byte to the controller before the pins are the engine's, only BT_EN's
 //     five registers written, only this driver's vote bits withdrawn, the rails put on every failure.
-//   c++ -std=c++20 -Wall -Wextra -Werror -I.. -I../../ErhaiKeyboard -I../../include bt_bringup_host.cpp -o /tmp/bt_bringup_host
+//   c++ -std=c++20 -Wall -Wextra -Werror -I.. -I../../ZhiyuKeyboard -I../../include bt_bringup_host.cpp -o /tmp/bt_bringup_host
 #include "BtBringup.h"
 #include "Address.h"
 #include "BtRpmh.h"

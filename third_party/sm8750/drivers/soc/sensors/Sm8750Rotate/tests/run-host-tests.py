@@ -4,10 +4,10 @@
 """Host tests of Sm8750Rotate, the macOS-side consumers of Sm8750Sensors (docs/drivers/sensors.md section 5a), all with -Wall -Wextra
 -Werror and ASan/UBSan (compilers from the environment's CC and CXX, default cc and c++):
 
-  c        tests/auto_host.c: TouchRotation.h (ErhaiTouch's transform), AutoRotate.c (sm8750-rotated's policy), AutoStream.c (a sensor
+  c        tests/auto_host.c: TouchRotation.h (ZhiyuTouch's transform), AutoRotate.c (sm8750-rotated's policy), AutoStream.c (a sensor
            stream's off/on lifecycle) and AutoLight.c (the ambient light chain) over Sm8750Sensors' SensorsPolicy.c, which is compiled
            from its own package, unchanged
-  ambient  tests/ambient_host.cpp: AmbientBacklight.h (ErhaiBacklight's automatic mode) against ErhaiBacklight's own Ktz8866.h step
+  ambient  tests/ambient_host.cpp: AmbientBacklight.h (ZhiyuBacklight's automatic mode) against ZhiyuBacklight's own Ktz8866.h step
            ladder (included read only) and end to end from lux through AutoLight.c
   daemon   daemon/sm8750-rotated.m compiles for arm64 macOS (syntax and types only; on a Mac with xcrun, else skipped)
   kernel   every part a kernel driver includes compiles freestanding with AArch64 general registers only (no C library, no floating
@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
 REPO = PKG.parents[3]
 SENSORS = PKG.parent / 'Sm8750Sensors'
-BACKLIGHT = REPO / 'drivers/board/erhai/backlight'
+BACKLIGHT = REPO / 'drivers/board/zhiyu/backlight'
 POLICY = [SENSORS / n for n in ('SensorsPolicy.c', 'SensorsOrient.c', 'SensorsFixed.c')]
 C_FILES = ('AutoRotate.c', 'AutoStream.c')
 INCLUDE = REPO / 'drivers/common/include'
@@ -104,7 +104,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         subprocess.run([sys.executable, str(PKG.parent / 'board-header.py'),
-                        str(REPO / 'boards/erhai/board.toml'), str(out / 'ErhaiSensorsBoard.h')], check=True)
+                        str(REPO / 'boards/zhiyu/board.toml'), str(out / 'ZhiyuSensorsBoard.h')], check=True)
         if 'c' in want:
             c_tests(out)
         if 'daemon' in want:

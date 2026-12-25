@@ -115,7 +115,7 @@ inline constexpr struct {const char *name;Adreno830KnobField field;} Adreno830Kn
 
 /* Defaults of ARCHITECTURE 3.6: the host rail and DDR votes the author's build was measured with (rails 1, DDR level 11,
  * floor = the boot level), the fixed GMU level 2 (222 MHz) of pagani-gpu-dcvs=0. The register trace is on while the bring-up
- * runs on hardware (it writes nothing unless BootProgress's ramoops log runs). pagani-gpu-irq 0: polled fences (the erhai board
+ * runs on hardware (it writes nothing unless BootProgress's ramoops log runs). pagani-gpu-irq 0: polled fences (the zhiyu board
  * passes 1). */
 static inline void Adreno830KnobDefaults(Adreno830Board::Adreno830Knobs *knobs)
 {

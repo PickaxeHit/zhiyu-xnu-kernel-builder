@@ -7,7 +7,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace erhaipower {
+namespace zhiyupower {
 // New levers go after the published ones: the shell tags a write with its lever.
 enum Lever : uint8_t {
     ChgEn, Fv, Fcc, FullPara, SetFull, Icl, Pdo, Aicl,

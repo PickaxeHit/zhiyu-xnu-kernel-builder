@@ -4,7 +4,7 @@
 #include <assert.h>
 #include <stdio.h>
 
-using namespace erhaipower;
+using namespace zhiyupower;
 
 static PbmState makeBattery(int32_t vbatUv, int32_t currentUa, bool online) {
     PbmState b = {};
@@ -31,7 +31,7 @@ static PbmState makeBattery(int32_t vbatUv, int32_t currentUa, bool online) {
 }
 
 static const OSNumber *chargerReason() {
-    auto *data = dynamic_cast<const OSDictionary *>(erhaipower::published->psProperty("ChargerData"));
+    auto *data = dynamic_cast<const OSDictionary *>(zhiyupower::published->psProperty("ChargerData"));
     return data ? dynamic_cast<const OSNumber *>(data->getObject("NotChargingReason")) : nullptr;
 }
 

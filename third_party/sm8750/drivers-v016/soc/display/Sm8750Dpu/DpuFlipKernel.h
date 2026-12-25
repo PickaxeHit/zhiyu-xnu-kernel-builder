@@ -18,7 +18,7 @@ namespace sm8750dpu {
 
 // One driver log line, in pieces of the console's 254 characters, each after the first starting with "Sm8750Dpu: + "
 // (drivers/common/log/LogLine.h).
-inline void vlog(const char *fmt, va_list ap) { erhai_log::vlogf("Sm8750Dpu: ", fmt, ap); }
+inline void vlog(const char *fmt, va_list ap) { zhiyu_log::vlogf("Sm8750Dpu: ", fmt, ap); }
 
 // sm8750-dpu=2: B1b's ladder (sm8750-dpu-flip=N, docs/drivers/dpu.md section 8) on the calling thread, after the survey s and m
 // (smmuLevel: sm8750-dpu-smmu, 3 lets a bank the boot loader translates be walked and taken over). Step 4 does not return while

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Notification-driven watchers for NativeGopDisplay (via Sm8750DisplayFollow.h) and ErhaiKeyboard
-// (gIOFirstPublishNotification + gIOGeneralInterest filtered to erhai-keyboard-attached).
+// Notification-driven watchers for NativeGopDisplay (via Sm8750DisplayFollow.h) and ZhiyuKeyboard
+// (gIOFirstPublishNotification + gIOGeneralInterest filtered to zhiyu-keyboard-attached).
 #ifndef SM8750_SENSORS_WATCH_H
 #define SM8750_SENSORS_WATCH_H
 
@@ -12,8 +12,8 @@
 
 namespace sm8750sensors {
 
-constexpr const char *kKeyboardClass = "ErhaiKeyboard";
-constexpr const char *kKeyboardAttachedKey = "erhai-keyboard-attached";
+constexpr const char *kKeyboardClass = "ZhiyuKeyboard";
+constexpr const char *kKeyboardAttachedKey = "zhiyu-keyboard-attached";
 
 inline bool isKeyboardAttachedMessage(UInt32 type, const void *arg)
 {

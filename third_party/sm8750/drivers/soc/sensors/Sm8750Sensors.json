@@ -1,7 +1,7 @@
 {
   "copyright": "Copyright © 2026 UniXNU contributors; Copyright © 2026 Leo Zhang; Copyright © 2026 UniXNU-piano contributors",
   "name": "Sm8750Sensors",
-  "bundle": "org.erhai.driver.Sm8750Sensors",
+  "bundle": "org.zhiyu.driver.Sm8750Sensors",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/Sm8750Sensors/objects.json",
   "start": "_native_kext_start",
@@ -14,13 +14,13 @@
     "com.apple.kpi.mach": "18.0.0",
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
-    "org.erhai.driver.NativeUfs": "1.0.0",
-    "org.erhai.driver.ErhaiAdsp": "1.0.0",
-    "org.erhai.driver.ARMPlatformStandIn": "1.0.0"
+    "org.zhiyu.driver.NativeUfs": "1.0.0",
+    "org.zhiyu.driver.Adsp": "1.0.0",
+    "org.zhiyu.driver.ARMPlatformStandIn": "1.0.0"
   },
   "personalities": {
     "Sm8750Sensors": {
-      "CFBundleIdentifier": "org.erhai.driver.Sm8750Sensors",
+      "CFBundleIdentifier": "org.zhiyu.driver.Sm8750Sensors",
       "IOClass": "Sm8750Sensors",
       "IOProviderClass": "IOPlatformExpertDevice",
       "IOProbeScore": 100,

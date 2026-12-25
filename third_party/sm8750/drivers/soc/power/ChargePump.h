@@ -6,7 +6,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace erhaipower {
+namespace zhiyupower {
 // What the pump session reports each tick (the serial fields of the Linux
 // probe status).
 struct PumpStatus {

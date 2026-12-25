@@ -50,8 +50,8 @@
 #include <Sm8750ScmLock.h>
 extern "C" {
 boolean_t pmap_valid_address(uint64_t addr);
-void erhai_adsp_charger_transport_lost(void);
-void erhai_adsp_publish_irq(bool attached, uint32_t spi);
+void zhiyu_adsp_charger_transport_lost(void);
+void zhiyu_adsp_publish_irq(bool attached, uint32_t spi);
 // Resolve ArmCpu SPI exports as direct kernel imports (same pattern as Sm8750Video and Sm8750Gpu).
 IOReturn armcpu_spi_attach(uint32_t intid, bool edge, void (*handler)(void *), void *context,
                            uint32_t *readback, uint64_t *router);
@@ -84,11 +84,11 @@ constexpr uint32_t kIpccSpi = 229u, kIpccIntid = kIpccSpi + 32u;
 constexpr uint32_t kClientAop = 0, kClientLpass = 3, kSignalGlinkQmp = 0, kSignalSmp2p = 2;
 constexpr uint32_t ipccId(uint32_t client, uint32_t signal) { return client << 16 | (signal & 0xffff); }
 
-constexpr uint64_t kSmem = ERHAI_ADSP_SMEM, kSmemSize = ERHAI_ADSP_SMEM_SIZE, kMutex = ERHAI_ADSP_MUTEX;
-constexpr uint64_t kIpcc = ERHAI_ADSP_IPCC, kAoss = ERHAI_ADSP_AOSS, kRscDrv = ERHAI_ADSP_RSC_DRV;
-constexpr uint64_t kCmdDb = ERHAI_ADSP_CMD_DB, kCmdDbSize = ERHAI_ADSP_CMD_DB_SIZE;
-constexpr uint64_t kAdspBase = ERHAI_ADSP_IMAGE_BASE, kAdspSize = ERHAI_ADSP_IMAGE_SIZE;
-constexpr uint64_t kDtbBase = ERHAI_ADSP_DTB_BASE, kDtbSize = ERHAI_ADSP_DTB_SIZE;
+constexpr uint64_t kSmem = ZHIYU_ADSP_SMEM, kSmemSize = ZHIYU_ADSP_SMEM_SIZE, kMutex = ZHIYU_ADSP_MUTEX;
+constexpr uint64_t kIpcc = ZHIYU_ADSP_IPCC, kAoss = ZHIYU_ADSP_AOSS, kRscDrv = ZHIYU_ADSP_RSC_DRV;
+constexpr uint64_t kCmdDb = ZHIYU_ADSP_CMD_DB, kCmdDbSize = ZHIYU_ADSP_CMD_DB_SIZE;
+constexpr uint64_t kAdspBase = ZHIYU_ADSP_IMAGE_BASE, kAdspSize = ZHIYU_ADSP_IMAGE_SIZE;
+constexpr uint64_t kDtbBase = ZHIYU_ADSP_DTB_BASE, kDtbSize = ZHIYU_ADSP_DTB_SIZE;
 constexpr uint32_t kPasAdsp = 1, kPasDtb = 36, kRemotePid = 2, kItemIn = 443, kItemOut = 429, kItemCrash = 423;
 constexpr uint32_t kItemGlinkDesc = 478, kItemGlinkTx = 479, kItemGlinkRx = 480, kGlinkFifo = 0x4000;
 constexpr uint32_t kFatal = 1u << 0, kReady = 1u << 1, kHandover = 1u << 2;
@@ -127,7 +127,7 @@ void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void say(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    erhai_log::vlogf("ErhaiAdsp: ", fmt, ap);
+    zhiyu_log::vlogf("ZhiyuAdsp: ", fmt, ap);
     va_end(ap);
 }
 void stage(int value) {gStage = value; say("step %d done: %s", value, sm8750_adsp_stage_name(value));}
@@ -212,7 +212,7 @@ IOLock *clientLock() {
     IOLockFree(fresh);
     return expected;
 }
-// Sm8750Power's own channels: the router (Sm8750Qrtr.c) and the charger (ErhaiPower).
+// Sm8750Power's own channels: the router (Sm8750Qrtr.c) and the charger (ZhiyuPower).
 bool ownChannel(const char *name) {return !strcmp(name, "IPCRTR") || !strcmp(name, "PMIC_RTR_ADSP_APPS");}
 uint64_t nowMs() {
     uint64_t ns = 0;
@@ -831,7 +831,7 @@ void serviceSmp2p() {
     gSlave = value;
     gSlaveBits = (int32_t)value;
     if ((changed & value & kFatal)) {
-        erhai_adsp_charger_transport_lost();
+        zhiyu_adsp_charger_transport_lost();
         // Every DSP crash puts the charger back on its defaults (Ubuntu #3: a sensor-framework loop restarted the ADSP about 8
         // times a minute; natively nothing serves the sensors' files). Nothing here restarts it: the count and the reason are logged.
         gRestarts = gRestarts + 1;
@@ -885,7 +885,7 @@ void serviceGlink() {
         adsp_link_broken(&gLinkTrack, gGlink.broken != 0);
         linkChanged();
         if (gGlink.broken) {
-            erhai_adsp_charger_transport_lost();
+            zhiyu_adsp_charger_transport_lost();
             say("GLINK: the transport is broken (link generation %u)", gLinkTrack.generation);
         }
     }
@@ -1059,13 +1059,13 @@ bool enableDoorbells() {
     if (rc != kIOReturnSuccess || (readback & 0x7u) != 0x3u) {
         if (rc == kIOReturnSuccess) armcpu_spi_set_enabled(kIpccIntid, false);
         say("irq: SPI %u (INTID %u) attach failed rc %#x readback %#x", kIpccSpi, kIpccIntid, unsigned(rc), readback);
-        erhai_adsp_publish_irq(false, kIpccSpi);
+        zhiyu_adsp_publish_irq(false, kIpccSpi);
         return false;
     }
     for (unsigned i = 0; i < 3; ++i) ipccWrite(kIpccRecvEnable, enable[i], kNames[i]);
     gObserveEnabled = 7; // only records the existing three enable strobes, never a mask readback
     gDoorbellsOn = true;
-    erhai_adsp_publish_irq(true, kIpccSpi);
+    zhiyu_adsp_publish_irq(true, kIpccSpi);
     return true;
 }
 
@@ -1243,13 +1243,13 @@ bool startGlink() {
 // system NoC. The vendor's image, soccp.mbn from the device's own firmware partition (read as the DSP's images are), parks itself
 // in D3 once started through PAS 51. The kernel holds the SoCCP's path to DDR and the boot chain's bus votes in the sleep set until
 // a suspend's entry reads D3 (sm8750_rpmh_soccp_gate in sm8750_rpmh.h): that read is the gate, so this code only starts the image
-// and says how it went. Facts as Linux's erhai remoteproc qcom_q6v5_pas.c (the SM8750 SoCCP) and sm8750.dtsi have them: PAS 51,
+// and says how it went. Facts as Linux's zhiyu remoteproc qcom_q6v5_pas.c (the SM8750 SoCCP) and sm8750.dtsi have them: PAS 51,
 // the carveout soccp_mem, the CX and MX proxy domains while it starts, SMP2P with remote pid 19 over SMEM items 617 (in) and 616
 // (out), IPCC client 46, a start that waits at most 5 s; the D-state bits 2 D0, 4 D1, 8 D3. Runs on the DSP thread: the firmware
 // reads and the secure calls are its own.
 constexpr uint32_t kPasSoccp = 51, kSoccpPid = 19, kSoccpItemIn = 617, kSoccpItemOut = 616, kClientSoccp = 46;
 constexpr uint32_t kSoccpD3 = 1u << 3, kSoccpStartMs = 5000, kSoccpPollMs = 10;
-constexpr uint64_t kSoccpBase = ERHAI_ADSP_SOCCP_BASE, kSoccpSize = ERHAI_ADSP_SOCCP_SIZE;
+constexpr uint64_t kSoccpBase = ZHIYU_ADSP_SOCCP_BASE, kSoccpSize = ZHIYU_ADSP_SOCCP_SIZE;
 Image gSoccpImage;
 QcomSmp2p gSoccpP2p;
 QcomSmemPartition gSoccpPart;
@@ -1372,7 +1372,7 @@ void startSoccp(bool serviceDsp) {
 }
 
 void adspThread(void *, wait_result_t) {
-    thread_set_thread_name(current_thread(), "erhai-adsp");
+    thread_set_thread_name(current_thread(), "zhiyu-adsp");
     __atomic_store_n(&gThread, current_thread(), __ATOMIC_RELEASE);
     if (!gStage) {
         if (!mapAll()) {fail(Sm8750AdspMapped, gError); return;}
@@ -1402,13 +1402,13 @@ void adspThread(void *, wait_result_t) {
 bool gStarted;
 }  // namespace
 
-extern "C" void erhai_adsp_irq_counters(uint64_t *irqs, uint64_t *wakeups, uint64_t *fallbacks) {
+extern "C" void zhiyu_adsp_irq_counters(uint64_t *irqs, uint64_t *wakeups, uint64_t *fallbacks) {
     if (irqs) *irqs = __atomic_load_n(&gIrqCount, __ATOMIC_RELAXED);
     if (wakeups) *wakeups = __atomic_load_n(&gIrqWakeups, __ATOMIC_RELAXED);
     if (fallbacks) *fallbacks = __atomic_load_n(&gIrqFallbackTimeouts, __ATOMIC_RELAXED);
 }
 
-extern "C" int erhai_adsp_vrm_enable(const char *resource, uint32_t millivolts) {
+extern "C" int zhiyu_adsp_vrm_enable(const char *resource, uint32_t millivolts) {
     if (!resource) return -22;
     auto *db = static_cast<uint8_t *>(IOMallocData(kCmdDbSize));
     if (!db) return -12;

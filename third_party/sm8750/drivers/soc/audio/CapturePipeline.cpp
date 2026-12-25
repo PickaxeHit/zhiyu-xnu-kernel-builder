@@ -9,8 +9,8 @@
 #include "AudioRecovery.h"
 #include "../audio-input/CaptureHardware.h"
 
-namespace erhaicapture {
-using namespace erhai;
+namespace zhiyucapture {
+using namespace zhiyu;
 namespace {
 constexpr unsigned channels=2, periodFrames=240, periodBytes=periodFrames*channels*sizeof(int16_t);
 constexpr unsigned slots=16, depth=4, fifoFrames=16384, dataPort=AR_PORT_DATA+1;
@@ -55,7 +55,7 @@ void publishFailure(const ArSeq &s) {
     service->setProperty("CaptureLastFailedStep",ar_seq_step_name(&s,s.failed_step));
     service->setProperty("CaptureLastGraphError",s.error,32);
     service->setProperty("CaptureLastDSPStatus",s.error_status,32);
-    IOLog("ErhaiAudio: capture failed at %s, error %d, DSP status %#x, undo errors %u\n",
+    IOLog("ZhiyuAudio: capture failed at %s, error %d, DSP status %#x, undo errors %u\n",
           ar_seq_step_name(&s,s.failed_step),s.error,s.error_status,s.undo_errors);
 }
 void idle() {
@@ -292,7 +292,7 @@ void advance(uint64_t now,bool allowCommand) {
         GraphLeftovers &left=cleaningGraph?graphLeft:clocksLeft;
         left.cleaned(s);
         if(!cleaningGraph) clocksHeld=false;
-        IOLog("ErhaiAudio: capture %s cleanup %s, undo answers refused %u, unanswered %u\n",cleaningGraph?"graph":"clock",
+        IOLog("ZhiyuAudio: capture %s cleanup %s, undo answers refused %u, unanswered %u\n",cleaningGraph?"graph":"clock",
               left.uncertain?"unconfirmed":"done",s.undo_errors,s.timeouts);
         if(left.uncertain || !stillWanted()) { idle(); return; }
         if(cleaningGraph && clocksLeft.uncertain) cleanup(false);
@@ -329,7 +329,7 @@ void advance(uint64_t now,bool allowCommand) {
         if(result!=ArLocalPending) {
             service->setProperty("CaptureHardwareOffResult",uint32_t(result),32);
             // Holding the LPASS votes protects nothing here; the next open runs the codec bring-up from the start.
-            if(result) IOLog("ErhaiAudio: capture hardware stop returned %d; releasing the capture votes\n",result);
+            if(result) IOLog("ZhiyuAudio: capture hardware stop returned %d; releasing the capture votes\n",result);
             closeClocks();
         }
         return;

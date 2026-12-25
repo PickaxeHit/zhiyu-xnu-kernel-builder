@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// The ErhaiBacklight service's interface for other drivers, header only (no link dependency: a caller finds the service by class
+// The ZhiyuBacklight service's interface for other drivers, header only (no link dependency: a caller finds the service by class
 // name and calls IOService::callPlatformFunction, which every IOService has):
-//   "ErhaiBacklightDisplay"  param1 = on (0/1), param2 = the system power state, param3 = WindowServer's (setAPIPowerState)
-//                            power state: NativeGopDisplay's display power, from its do_power_state_change_gated (erhai-backlight>=2)
-//   "ErhaiBacklightStep"     param1 = steps (intptr_t, + brighter, - darker), param2 = the caller's name (a static C string)
-//   "ErhaiBacklightAmbient"  param1 = a target of the ambient light policy, permille of the code range (intptr_t; -1 leaves
+//   "ZhiyuBacklightDisplay"  param1 = on (0/1), param2 = the system power state, param3 = WindowServer's (setAPIPowerState)
+//                            power state: NativeGopDisplay's display power, from its do_power_state_change_gated (zhiyu-backlight>=2)
+//   "ZhiyuBacklightStep"     param1 = steps (intptr_t, + brighter, - darker), param2 = the caller's name (a static C string)
+//   "ZhiyuBacklightAmbient"  param1 = a target of the ambient light policy, permille of the code range (intptr_t; -1 leaves
 //                            automatic mode), param2 = the caller's name, param3 = the lux it came from (uintptr_t); only with
-//                            erhai-backlight-auto=1 (else kIOReturnUnsupported). Sm8750Sensors' sm8750-sensors-light-target property is
+//                            zhiyu-backlight-auto=1 (else kIOReturnUnsupported). Sm8750Sensors' sm8750-sensors-light-target property is
 //                            read as well (docs/drivers/sensors.md 5a.4)
 // Both only record the request and wake the service's thread: they never wait for I2C, so a gated or interrupt-free caller is fine.
 // NativeGopDisplay also publishes "sm8750-display-power" (a boolean, on itself) with each change, which the service reads as well.
@@ -14,17 +14,17 @@
 // KeyWatch turns a producer's keyboard and consumer reports into steps: consumer usage 0x6F (Display Brightness Increment) and 0x70
 // (Display Brightness Decrement), HID Usage Tables 1.4 section 15, on the press; and the combo Right Ctrl + 1 (darker) / Right Ctrl + 2
 // (brighter), the F1/F2 places of a Mac keyboard's brightness keys. Callers send the reports to macOS unchanged as well. A producer
-// takes it behind erhai-backlight-keys=1 (keysEnabled()); without it nothing changes.
-// Integration in a producer (Sm8750Dwc3's HID thread does this; ErhaiKeyboard can do the same in its report dispatch):
-//   static erhaibacklight::KeyWatch gBrightnessKeys;
-//   if (erhaibacklight::keysEnabled()) erhaibacklight::step(gBrightnessKeys.consumer(usage), "the cover");     // report 6
-//   if (erhaibacklight::keysEnabled()) erhaibacklight::step(gBrightnessKeys.keyboard(report9), "the cover");  // report 5
-// (report9: the keyboard report as the cover sent it, before ErhaiKeyboard's Fn-row filter turns Right Ctrl + 1 into F1)
+// takes it behind zhiyu-backlight-keys=1 (keysEnabled()); without it nothing changes.
+// Integration in a producer (Sm8750Dwc3's HID thread does this; ZhiyuKeyboard can do the same in its report dispatch):
+//   static zhiyubacklight::KeyWatch gBrightnessKeys;
+//   if (zhiyubacklight::keysEnabled()) zhiyubacklight::step(gBrightnessKeys.consumer(usage), "the cover");     // report 6
+//   if (zhiyubacklight::keysEnabled()) zhiyubacklight::step(gBrightnessKeys.keyboard(report9), "the cover");  // report 5
+// (report9: the keyboard report as the cover sent it, before ZhiyuKeyboard's Fn-row filter turns Right Ctrl + 1 into F1)
 #ifndef SM8750_BACKLIGHT_CLIENT_H
 #define SM8750_BACKLIGHT_CLIENT_H
 #include <stdint.h>
 
-namespace erhaibacklight {
+namespace zhiyubacklight {
 
 constexpr const char *kServiceClass = "ZhiyuBacklight";
 constexpr const char *kFunctionDisplay = "ZhiyuBacklightDisplay";
@@ -67,21 +67,21 @@ class KeyWatch {
   uint8_t held_ = 0;
 };
 
-}  // namespace erhaibacklight
+}  // namespace zhiyubacklight
 
 #ifdef KERNEL
 #include <IOKit/IOService.h>
 #include <pexpert/pexpert.h>
 
-namespace erhaibacklight {
+namespace zhiyubacklight {
 
-// erhai-backlight-keys=1, read once.
+// zhiyu-backlight-keys=1, read once.
 inline bool keysEnabled()
 {
   static int enabled = -1;
   if (enabled < 0) {
     uint32_t value = 0;
-    enabled = PE_parse_boot_argn("erhai-backlight-keys", &value, sizeof value) && value ? 1 : 0;
+    enabled = PE_parse_boot_argn("zhiyu-backlight-keys", &value, sizeof value) && value ? 1 : 0;
   }
   return enabled == 1;
 }
@@ -112,6 +112,6 @@ inline bool step(int delta, const char *source)
                                       nullptr, nullptr) == kIOReturnSuccess;
 }
 
-}  // namespace erhaibacklight
+}  // namespace zhiyubacklight
 #endif
 #endif

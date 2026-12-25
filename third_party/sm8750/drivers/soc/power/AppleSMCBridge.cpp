@@ -2,7 +2,7 @@
 // AppleSMC endpoint for powerd's charge limit and libSMC callers (such as
 // PerfPowerServices): serves only CHLS (and reports zero enumerated keys on
 // GET_KEY_FROM_INDEX) over selector 2. The tablet has no SMC and the kernel
-// collection stands in for AppleSMC.kext, so ErhaiPower publishes AppleSMC
+// collection stands in for AppleSMC.kext, so ZhiyuPower publishes AppleSMC
 // and stock-named AppleSMCClient itself, gated on platform tasks holding
 // both AppleSMC/soc-limit entitlements.
 #include "AppleSMCBridge.h"
@@ -49,16 +49,16 @@ IOReturn AppleSMC::openClient(task_t owningTask, void *securityID, UInt32 type, 
                               IOUserClient **handler) {
     if (!handler) return kIOReturnBadArgument;
     *handler = nullptr;
-    const bool check = erhaipower::validSmcClientType(type) && owningTask;
+    const bool check = zhiyupower::validSmcClientType(type) && owningTask;
     const bool soc = check && holdsEntitlement(owningTask, "com.apple.private.iokit.soc-limit");
     const bool smc = check && holdsEntitlement(owningTask, "com.apple.private.applesmc.user-access");
     const bool platform = check && task_get_platform_binary(owningTask) != 0;
-    switch (erhaipower::smcOpenStatus(type, soc, smc, platform)) {
-    case erhaipower::SmcOpenStatus::Allowed:
+    switch (zhiyupower::smcOpenStatus(type, soc, smc, platform)) {
+    case zhiyupower::SmcOpenStatus::Allowed:
         break;
-    case erhaipower::SmcOpenStatus::Unsupported:
+    case zhiyupower::SmcOpenStatus::Unsupported:
         return kIOReturnUnsupported;
-    case erhaipower::SmcOpenStatus::NotPrivileged:
+    case zhiyupower::SmcOpenStatus::NotPrivileged:
     default:
         return kIOReturnNotPrivileged;
     }
@@ -105,8 +105,8 @@ void AppleSMCClient::free() {
 IOReturn AppleSMCClient::externalMethod(uint32_t selector, IOExternalMethodArguments *args, IOExternalMethodDispatch *,
                                         OSObject *, void *) {
     if (!args) return kIOReturnBadArgument;
-    const erhaipower::SmcChargeState current = erhaipower::unpackSmcChargeState(erhai_power_charge_state());
-    const erhaipower::SmcEndpointArgs request = {
+    const zhiyupower::SmcChargeState current = zhiyupower::unpackSmcChargeState(zhiyu_power_charge_state());
+    const zhiyupower::SmcEndpointArgs request = {
         selector,
         args->structureInput,
         args->structureInputSize,
@@ -118,19 +118,19 @@ IOReturn AppleSMCClient::externalMethod(uint32_t selector, IOExternalMethodArgum
         args->structureOutputDescriptor != nullptr,
         !isInactive() && __atomic_load_n(&fOwner, __ATOMIC_ACQUIRE) != nullptr,
     };
-    const erhaipower::SmcEndpointResult result =
-        erhaipower::smcEndpointCall(request, current.limit, current.flags);
-    if (result.status == erhaipower::SmcCallStatus::BadArgument) return kIOReturnBadArgument;
-    if (result.status == erhaipower::SmcCallStatus::Unsupported) return kIOReturnUnsupported;
+    const zhiyupower::SmcEndpointResult result =
+        zhiyupower::smcEndpointCall(request, current.limit, current.flags);
+    if (result.status == zhiyupower::SmcCallStatus::BadArgument) return kIOReturnBadArgument;
+    if (result.status == zhiyupower::SmcCallStatus::Unsupported) return kIOReturnUnsupported;
     if (result.apply) {
-        if (!erhai_power_set_smc_charge_limit(result.value.limit, result.value.flags))
+        if (!zhiyu_power_set_smc_charge_limit(result.value.limit, result.value.flags))
             return kIOReturnBadArgument;
     }
     args->structureOutputSize = result.outputSize;
     return kIOReturnSuccess;
 }
 
-extern "C" bool erhai_smc_start(IOService *owner) {
+extern "C" bool zhiyu_smc_start(IOService *owner) {
     if (!owner) return false;
     OSDictionary *match = IOService::serviceMatching("AppleSMC");
     IOService *existing = match ? IOService::copyMatchingService(match) : nullptr;

@@ -2,16 +2,16 @@
 // The three physical keys, read from the PMICs (the board's PON and PM8550 GPIO registers: boards/erhai/board.toml [input]).
 // INT_RT_STS (0x10) holds the live level: reading it neither clears a latch nor needs an interrupt. Polled and debounced here; no
 // PMIC register is written.
-#ifndef ERHAI_BUTTONS_BUTTONS_H
-#define ERHAI_BUTTONS_BUTTONS_H
+#ifndef ZHIYU_BUTTONS_BUTTONS_H
+#define ZHIYU_BUTTONS_BUTTONS_H
 #include <stdint.h>
 #include "HidReports.h"
 #include "Sm8750Irq.h"
-#include <ErhaiInputBoard.h>
+#include <ZhiyuInputBoard.h>
 
-namespace erhaibuttons {
+namespace zhiyubuttons {
 
-constexpr uint16_t kPonPpid = ERHAI_INPUT_PON_PPID, kGpioPpid = ERHAI_INPUT_GPIO_PPID;
+constexpr uint16_t kPonPpid = ZHIYU_INPUT_PON_PPID, kGpioPpid = ZHIYU_INPUT_GPIO_PPID;
 constexpr uint8_t kRegType = 0x04, kRegSubtype = 0x05, kRegRtStatus = 0x10, kRegGpioMode = 0x40, kRegGpioEnable = 0x46;
 // The peripherals' interrupt block (read once at start, for the interrupt path's facts; never written): SET_TYPE, POLARITY_HIGH,
 // POLARITY_LOW, EN_SET (reads back the enables), LATCHED_STS, PENDING_STS.
@@ -26,13 +26,13 @@ constexpr uint32_t kIdlePollMs = 40, kActiveHoldMs = 1000, kIdlePollMaxMs = 200;
 // The keys held in one sample, as the bits of the buttons report.
 inline uint8_t decodeKeys(uint8_t pon, uint8_t gpio)
 {
-  const uint8_t power = (ERHAI_INPUT_PON_POWER_BIT != 0 && (pon & ERHAI_INPUT_PON_POWER_BIT) != 0) ? kKeyPower : 0;
-  const uint8_t volUp = ((ERHAI_INPUT_PON_VOL_UP_BIT != 0 && (pon & ERHAI_INPUT_PON_VOL_UP_BIT) != 0) ||
-                         (ERHAI_INPUT_GPIO_VOL_UP_BIT != 0 && (gpio & ERHAI_INPUT_GPIO_VOL_UP_BIT) == 0))
+  const uint8_t power = (ZHIYU_INPUT_PON_POWER_BIT != 0 && (pon & ZHIYU_INPUT_PON_POWER_BIT) != 0) ? kKeyPower : 0;
+  const uint8_t volUp = ((ZHIYU_INPUT_PON_VOL_UP_BIT != 0 && (pon & ZHIYU_INPUT_PON_VOL_UP_BIT) != 0) ||
+                         (ZHIYU_INPUT_GPIO_VOL_UP_BIT != 0 && (gpio & ZHIYU_INPUT_GPIO_VOL_UP_BIT) == 0))
                             ? kKeyVolumeUp
                             : 0;
-  const uint8_t volDown = ((ERHAI_INPUT_PON_VOL_DOWN_BIT != 0 && (pon & ERHAI_INPUT_PON_VOL_DOWN_BIT) != 0) ||
-                           (ERHAI_INPUT_GPIO_VOL_DOWN_BIT != 0 && (gpio & ERHAI_INPUT_GPIO_VOL_DOWN_BIT) == 0))
+  const uint8_t volDown = ((ZHIYU_INPUT_PON_VOL_DOWN_BIT != 0 && (pon & ZHIYU_INPUT_PON_VOL_DOWN_BIT) != 0) ||
+                           (ZHIYU_INPUT_GPIO_VOL_DOWN_BIT != 0 && (gpio & ZHIYU_INPUT_GPIO_VOL_DOWN_BIT) == 0))
                               ? kKeyVolumeDown
                               : 0;
   return uint8_t(power | volUp | volDown);
@@ -84,5 +84,5 @@ struct PollPlan {
 };
 }  // namespace
 
-}  // namespace erhaibuttons
+}  // namespace zhiyubuttons
 #endif

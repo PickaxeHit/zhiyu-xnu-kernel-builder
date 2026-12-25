@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace erhaitouch {
+namespace zhiyutouch {
 
 // Compute minimum cntvct_el0 ticks for one SPI Mode 0 half-cycle (+1 tick guarantees >= halfCycleNs
 // across counter tick boundaries; same formula as commit abbf51fc, spiMaxHz from ZhiyuBoard.h).
@@ -51,4 +51,4 @@ inline uint8_t spiReadByte(Ops &ops) {
     return rx;
 }
 
-}  // namespace erhaitouch
+}  // namespace zhiyutouch

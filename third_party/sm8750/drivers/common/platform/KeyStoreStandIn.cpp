@@ -41,7 +41,7 @@
 #include <sys/uio.h>
 #include <sys/vnode.h>
 
-namespace erhai_aks {
+namespace zhiyu_aks {
 constexpr uint32_t kSelCreateBag = 2, kSelSaveBag = 3, kSelUnloadBag = 4, kSelSetSystem = 5, kSelLoadBag = 6;
 constexpr uint32_t kSelLockState = 7, kSelWrapKey = 10, kSelUnwrapKey = 11, kSelUnlockBag = 12, kSelLockBag = 13;
 constexpr uint32_t kSelGetSystem = 14, kSelDeviceState = 17, kSelBagUuid = 23, kSelExtendedDeviceState = 35;
@@ -1733,8 +1733,8 @@ bool hasEntitlement(task_t task, const char *name)
         value->release();
     return ok;
 }
-}  // namespace erhai_aks
-using namespace erhai_aks;
+}  // namespace zhiyu_aks
+using namespace zhiyu_aks;
 
 class AppleKeyStoreUserClient final : public IOUserClient {
     OSDeclareDefaultStructors(AppleKeyStoreUserClient)

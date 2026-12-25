@@ -51,7 +51,7 @@ void note(const char *fmt, ...)
 {
   va_list ap;
   va_start(ap, fmt);
-  erhai_log::vlogf("Sm8750WifiEthernet: ", fmt, ap);
+  zhiyu_log::vlogf("Sm8750WifiEthernet: ", fmt, ap);
   va_end(ap);
 }
 }  // namespace

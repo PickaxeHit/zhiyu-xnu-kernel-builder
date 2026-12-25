@@ -80,7 +80,7 @@ say "Sm8750WifiAirportdKickV1 complete mode=$mode pid=$pid"
 # kickstart without -k will never interrupt an already running fallback.
 i=0
 while [ "$i" -lt 30 ]; do
-  if /bin/launchctl kickstart system/org.erhai.sm8750-wifi-join >/dev/null 2>&1; then
+  if /bin/launchctl kickstart system/org.zhiyu.sm8750-wifi-join >/dev/null 2>&1; then
     say "Sm8750WifiAirportdKickV1 helper=started"
     exit 0
   fi

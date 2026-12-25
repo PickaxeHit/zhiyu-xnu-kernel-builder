@@ -1,7 +1,7 @@
 {
-  "copyright": "Copyright © 2026 Erhai Contributors",
+  "copyright": "Copyright © 2026 Zhiyu Contributors",
   "name": "Sm8750AirLink",
-  "bundle": "org.erhai.driver.Sm8750AirLink",
+  "bundle": "org.zhiyu.driver.Sm8750AirLink",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/Sm8750AirLink/objects.json",
   "start": "_native_kext_start",
@@ -17,11 +17,11 @@
     "com.apple.kpi.mach": "18.0.0",
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
-    "org.erhai.driver.Sm8750Wifi": "1.0.0"
+    "org.zhiyu.driver.Sm8750Wifi": "1.0.0"
   },
   "personalities": {
     "Sm8750AirLinkController": {
-      "CFBundleIdentifier": "org.erhai.driver.Sm8750AirLink",
+      "CFBundleIdentifier": "org.zhiyu.driver.Sm8750AirLink",
       "IOClass": "Sm8750AirLinkController",
       "IOMatchCategory": "Sm8750AirLinkController",
       "IOProbeScore": 100,

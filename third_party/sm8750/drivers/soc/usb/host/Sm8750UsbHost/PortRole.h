@@ -17,7 +17,7 @@
 #include "UsbHostSurvey.h"
 #include "Ucsi.h"
 #include "Sm8750UsbcContract.h"
-#include "../../../power/UsbcWake.h"   // ErhaiPower's USB-C presence word
+#include "../../../power/UsbcWake.h"   // ZhiyuPower's USB-C presence word
 
 namespace sm8750usbhost {
 
@@ -104,7 +104,7 @@ inline bool hostGate(bool fresh, const PortView &v)
 // The port as the host session follows it. Linux sets the USB role only from a connector status read after a connector change
 // (ucsi.c ucsi_handle_connector_change -> ucsi_partner_change) or at UCSI's registration (ucsi_init); a command's completion, a
 // failed read and the PPM going away (ucsi_unregister) leave the role as it is. So a fresh snapshot replaces the committed view and
-// one that is not fresh (a notification pending, the link down or quarantined) leaves it standing. ErhaiPower's presence word
+// one that is not fresh (a notification pending, the link down or quarantined) leaves it standing. ZhiyuPower's presence word
 // (UsbcWake.h) counts the detaches UCSI confirmed: a change ends the connection, also when no pass saw the port empty (plugged in
 // again within one status read, or while UCSI was away).
 struct PortSession {
@@ -122,7 +122,7 @@ struct PortSession {
       connected = v.connected;
     }
     if (!presence) return false;
-    const uint32_t n = erhaipower::UsbcPresence::detaches(*presence);
+    const uint32_t n = zhiyupower::UsbcPresence::detaches(*presence);
     const bool detached = counted && n != detaches;
     counted = true;
     detaches = n;

@@ -43,7 +43,7 @@ int main(void)
 {
     uint8_t b[GPR_MAX_PACKET];
     uint32_t iid[8], id[8], off[8], sz[8];
-    const ArFormat stream4 = {48000, 16, 4}, slots = {48000, 32, ERHAI_AUDIO_TDM_SLOTS}, mic = {48000, 16, 2};
+    const ArFormat stream4 = {48000, 16, 4}, slots = {48000, 32, ZHIYU_AUDIO_TDM_SLOTS}, mic = {48000, 16, 2};
     GprPacket p;
 
     /* ---- the speaker device graph: LOG -> MFC -> TDM sink; subgraph TX, playback, low latency; container at the stream position. */
@@ -105,8 +105,8 @@ int main(void)
     CHECK(le32(b + off[0]) == 48000 && le16(b + off[0] + 4) == 32 && le16(b + off[0] + 6) == 8);
     static const uint16_t types8[8] = {1, 2, 6, 3, 4, 5, 8, 9};
     for (unsigned i = 0; i < 8; ++i) CHECK(le16(b + off[0] + 8 + 2 * i) == types8[i]);
-    CHECK(iid[1] == AR_IID_SPK_MFC && id[1] == 0x0800101f && sz[1] == sizeof erhai_speaker_mix);
-    for (unsigned i = 0; i < sizeof erhai_speaker_mix / sizeof *erhai_speaker_mix; ++i) CHECK(le32(b + off[1] + 4 * i) == erhai_speaker_mix[i]);
+    CHECK(iid[1] == AR_IID_SPK_MFC && id[1] == 0x0800101f && sz[1] == sizeof zhiyu_speaker_mix);
+    for (unsigned i = 0; i < sizeof zhiyu_speaker_mix / sizeof *zhiyu_speaker_mix; ++i) CHECK(le32(b + off[1] + 4 * i) == zhiyu_speaker_mix[i]);
     const ArFormat bad = {48000, 24, 4}, three_ch = {48000, 16, 3};
     CHECK(ar_config_speaker_mfc(b, sizeof b, AR_PORT_APM, 10, &bad) == 0 && ar_config_speaker_mfc(b, sizeof b, AR_PORT_APM, 10, &three_ch) == 0);
 

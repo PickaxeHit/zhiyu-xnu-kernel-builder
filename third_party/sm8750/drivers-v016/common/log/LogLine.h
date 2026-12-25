@@ -13,18 +13,18 @@
 #ifdef KERNEL
 #include <IOKit/IOLib.h>
 #include <libkern/libkern.h>
-#define ERHAI_LOG_HAVE_IOLOG 1
+#define ZHIYU_LOG_HAVE_IOLOG 1
 #else
 #include <stdio.h>
 #if defined(__has_include)
 #if __has_include(<IOKit/IOLib.h>)
 #include <IOKit/IOLib.h>
-#define ERHAI_LOG_HAVE_IOLOG 1
+#define ZHIYU_LOG_HAVE_IOLOG 1
 #endif
 #endif
 #endif
 
-namespace erhai_log {
+namespace zhiyu_log {
 
 // XNU osfmk/console/serial_protos.h:113: SERIAL_CONS_BUF_SIZE = 256.
 constexpr size_t kSerialConsBufSize = 256;
@@ -103,7 +103,7 @@ inline void vemitf(const char *prefix, Emit &&emit, const char *fmt, va_list ap)
   emitLines(prefix, buf, emit);
 }
 
-#ifdef ERHAI_LOG_HAVE_IOLOG
+#ifdef ZHIYU_LOG_HAVE_IOLOG
 inline void logLine(const char *prefix, const char *text)
 {
   emitLines(prefix, text, [](const char *line) { IOLog("%s\n", line); });
@@ -123,4 +123,4 @@ __attribute__((format(printf, 2, 3))) inline void logf(const char *prefix, const
 }
 #endif
 
-}  // namespace erhai_log
+}  // namespace zhiyu_log

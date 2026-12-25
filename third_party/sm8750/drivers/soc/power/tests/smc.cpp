@@ -5,7 +5,7 @@
 #include <initializer_list>
 #include <stdio.h>
 
-using namespace erhaipower;
+using namespace zhiyupower;
 
 static SmcKeyData request(uint32_t key, uint8_t command, uint8_t first = 0, uint8_t second = 0,
                           uint32_t dataSize = 0) {

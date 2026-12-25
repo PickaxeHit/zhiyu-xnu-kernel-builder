@@ -22,18 +22,18 @@ XHCI_ABI = REPO / 'drivers/soc/usb/host/tooling/k27/xhci-abi.py'
 # The driver build runs in a container that mounts the build directory here and records its object paths under it.
 CONTAINER_BUILD = Path('/build')
 MODULES = ('ARMPlatformStandIn', 'NativeUfs', 'NativeRamBlock', 'NativeGopDisplay',
-           'SoftwareAES', 'ErhaiBootMailbox', 'Sm8750Gpu', 'Sm8750Video', 'Sm8750Dpu', 'ErhaiButtons',
-           'Sm8750Thermal', 'ErhaiTouch', 'Sm8750Policy', 'Sm8750Dwc3', 'Sm8750Wifi', 'Sm8750WifiEthernet', 'Sm8750AirLink',
-           'Sm8750Bluetooth', 'ErhaiAdsp', 'ErhaiAudio', 'ErhaiAudioOutput', 'ErhaiPower', 'ErhaiPump', 'ErhaiPenCharger',
-           'ErhaiBacklight',
-           'ErhaiKeyboard', 'Sm8750Sensors', 'Sm8750UsbHost', 'Sm8750UsbHostStackA2', 'Sm8750XhciHost', 'Sm8750Torch',
+           'SoftwareAES', 'ZhiyuBootMailbox', 'Sm8750Gpu', 'Sm8750Video', 'Sm8750Dpu', 'ZhiyuButtons',
+           'Sm8750Thermal', 'ZhiyuTouch', 'Sm8750Policy', 'Sm8750Dwc3', 'Sm8750Wifi', 'Sm8750WifiEthernet', 'Sm8750AirLink',
+           'Sm8750Bluetooth', 'ZhiyuAdsp', 'ZhiyuAudio', 'ZhiyuAudioOutput', 'ZhiyuPower', 'ZhiyuPump', 'ZhiyuPenCharger',
+           'ZhiyuBacklight',
+           'ZhiyuKeyboard', 'Sm8750Sensors', 'Sm8750UsbHost', 'Sm8750UsbHostStackA2', 'Sm8750XhciHost', 'Sm8750Torch',
            'Sm8750Dp', 'Sm8750Camera')
 
 
 TOPCASE = 'com.apple.driver.AppleTopCaseDriverV2'
 MT_DRIVER = 'com.apple.driver.AppleTopCaseHIDEventDriver'
 MT_RULE = 'Magic Trackpad USB macOS Event Driver - TopCase - 613'
-COVER_RULE = 'Erhai cover multitouch'
+COVER_RULE = 'Zhiyu cover multitouch'
 
 SANDBOX = 'com.apple.security.sandbox'
 SANDBOX_SYSCTLBYNAME = '_k27_sandbox_sysctlbyname'
@@ -85,7 +85,7 @@ def cover_personality(entries):
     rules = entry['IOKitPersonalities']
     stock = rules[MT_RULE]
     rules[COVER_RULE] = dict(stock,
-        IOParentMatch={'IOProviderClass': 'ErhaiCoverHID'},
+        IOParentMatch={'IOProviderClass': 'ZhiyuCoverHID'},
         IOProbeScore=stock.get('IOProbeScore', 0) + 1,
         DefaultMultitouchProperties=dict(stock['DefaultMultitouchProperties'],
                                          ForceSupported=False, ActuationSupported=False))
@@ -100,7 +100,7 @@ def check_trackpad(bundles, executables):
                 or rule['IOClass'] != 'AppleMultitouchTrackpadHIDEventDriver'
                 or rule['IOProviderClass'] != 'IOHIDInterface' or rule['VendorID'] != 0x05ac
                 # The pinned 613 rule omits Transport. If specified it must
-                # accept ErhaiCoverHID::newTransportString's USB profile.
+                # accept ZhiyuCoverHID::newTransportString's USB profile.
                 or rule.get('Transport', 'USB') != 'USB'
                 or 613 not in rule['ProductIDArray']
                 or {'DeviceUsage': 2, 'DeviceUsagePage': 1} not in rule['DeviceUsagePairs']):
@@ -112,7 +112,7 @@ def check_trackpad(bundles, executables):
         raise ValueError('Modified stock 613 trackpad capabilities')
     cover = rules[COVER_RULE]
     defaults = cover['DefaultMultitouchProperties']
-    if (cover['IOParentMatch'] != {'IOProviderClass': 'ErhaiCoverHID'}
+    if (cover['IOParentMatch'] != {'IOProviderClass': 'ZhiyuCoverHID'}
             or cover['IOProbeScore'] <= rules[MT_RULE].get('IOProbeScore', 0)
             or defaults['ForceSupported'] is not False or defaults['ActuationSupported'] is not False):
         raise ValueError('Invalid cover-specific trackpad capabilities')
@@ -183,7 +183,7 @@ def verify_bluetooth_stack(path, bluetooth, standin):
         absent = sorted(set(entry.get('OSBundleLibraries', {})) - set(entries))
         if absent:
             problems.append(f'{bundle_id}: unresolved library metadata {", ".join(absent)}')
-    usb_profile = any(b in entries for b in ('org.erhai.driver.Sm8750UsbHostStack', 'org.erhai.driver.Sm8750UsbHostStackA2'))
+    usb_profile = any(b in entries for b in ('org.zhiyu.driver.Sm8750UsbHostStack', 'org.zhiyu.driver.Sm8750UsbHostStackA2'))
     if standin['bundle'] not in executables:
         problems.append('native platform stand-in executable absent')
     for bundle_id in standin.get('stands_in_for', ()):

@@ -10,7 +10,7 @@
 //     output and bit dividers at 1 when the VCO itself can run at the bit clock (clk_divider_bestdiv's exact first divider);
 //   disp/dpu1/dpu_hw_intf.c: dpu_hw_intf_setup_timing_engine (DSC over a wide bus: data width = bytes per line / 6);
 //   disp/dpu1/dpu_hw_dsc_1_2.c: dpu_hw_dsc_config_1_2 (MAIN_CONF, PICTURE_SIZE, SLICE_SIZE; split panel, two encoders a link).
-// The DSC parameters are the panel's, from board.toml [display.panel] dsc (ErhaiDpuBoard.h: kDsc*, kSlice*); the panel's decoder
+// The DSC parameters are the panel's, from board.toml [display.panel] dsc (ZhiyuDpuBoard.h: kDsc*, kSlice*); the panel's decoder
 // is configured by its own on-commands, never by a DCS PPS.
 #pragma once
 #include <stdint.h>

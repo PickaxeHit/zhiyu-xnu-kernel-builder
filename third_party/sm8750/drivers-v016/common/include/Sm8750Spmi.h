@@ -2,7 +2,7 @@
 // The SPMI transaction lock and the arbiter's channel primitives every native kext uses: one transaction at a time on piano's SPMI
 // PMIC arbiter (v7, DT spmi@c400000, EE 0, the application processor) across Sm8750Power (gauges' charger reads, the complex watch,
 // the charger writes, the RTC), Sm8750Thermal (the ADC's conversions), Sm8750Wifi, Sm8750Bluetooth, Sm8750Camera, Sm8750Dwc3 (the eUSB2
-// repeater, the restart reason), Sm8750Torch, ErhaiButtons and Sm8750UsbHost. Include it as <Sm8750Spmi.h> (tooling/k27/build-native-
+// repeater, the restart reason), Sm8750Torch, ZhiyuButtons and Sm8750UsbHost. Include it as <Sm8750Spmi.h> (tooling/k27/build-native-
 // kext.py puts package/include on every kext's include path) or as "../include/Sm8750Spmi.h" from a kext's own header (the host
 // tests of the kexts compile with their own directory only).
 //
@@ -269,17 +269,17 @@ static inline void sm8750_spmi_format(const Sm8750SpmiLock *l, char *out, size_t
 // ----------------------------------------------------------------------------------------------- the channel primitives (C++)
 #ifdef __cplusplus
 
-// The tag of a kext from its name (SM8750_KEXT_NAME): the four letters after "Sm8750"/"Erhai"/"Native", upper case, space-padded.
+// The tag of a kext from its name (SM8750_KEXT_NAME): the four letters after "Sm8750"/"Zhiyu"/"Native", upper case, space-padded.
 constexpr uint32_t sm8750_spmi_tag_of(const char *name)
 {
     const char *p = name;
-    const char sm8750[] = "Sm8750", erhai[] = "Erhai", native[] = "Native";
-    bool isSm8750 = true, isErhai = true, isNative = true;
+    const char sm8750[] = "Sm8750", zhiyu[] = "Zhiyu", native[] = "Native";
+    bool isSm8750 = true, isZhiyu = true, isNative = true;
     for (int i = 0; i < 6 && isSm8750; ++i) isSm8750 = p[i] == sm8750[i];
-    for (int i = 0; i < 5 && isErhai; ++i) isErhai = p[i] == erhai[i];
+    for (int i = 0; i < 5 && isZhiyu; ++i) isZhiyu = p[i] == zhiyu[i];
     for (int i = 0; i < 6 && isNative; ++i) isNative = p[i] == native[i];
     if (isSm8750) p += 6;
-    else if (isErhai) p += 5;
+    else if (isZhiyu) p += 5;
     else if (isNative) p += 6;
     uint32_t t = 0;
     bool ended = false;

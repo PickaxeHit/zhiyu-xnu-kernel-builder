@@ -4,7 +4,7 @@
 #include "AdrenoPM4.h"
 #ifndef ADRENO830_HOST_TEST
 #include "FrameTrace.h"
-extern "C" ErhaiTraceRing erhai_trace_gpu;
+extern "C" ZhiyuTraceRing zhiyu_trace_gpu;
 #endif
 
 static bool passed(uint32_t fence,uint32_t seq) {return int32_t(fence-seq)>=0;}
@@ -85,7 +85,7 @@ IOReturn GpuScheduler::emit(GpuJob *job)
     if(job->rank==GpuJob::Rest)__atomic_fetch_add(&rest_,1,__ATOMIC_RELAXED);
     job->queue->served=++placed_;
 #ifndef ADRENO830_HOST_TEST
-    ERHAI_TRACE(&erhai_trace_gpu,kErhaiTraceGpuSubmit,job->seq,uint32_t(job->pid),job->context);
+    ZHIYU_TRACE(&zhiyu_trace_gpu,kZhiyuTraceGpuSubmit,job->seq,uint32_t(job->pid),job->context);
 #endif
     {
         GpuHeld held(completion_);
@@ -160,7 +160,7 @@ bool GpuScheduler::complete()
         Lane &lane=lanes_[ring];
         const uint32_t fence=(*rings_)[ring].completed();
 #ifndef ADRENO830_HOST_TEST
-        if(fence!=lane.seen)ERHAI_TRACE(&erhai_trace_gpu,kErhaiTraceGpuRetire,fence,lane.seen,0);
+        if(fence!=lane.seen)ZHIYU_TRACE(&zhiyu_trace_gpu,kZhiyuTraceGpuRetire,fence,lane.seen,0);
 #endif
         lane.seen=fence;
         for(;lane.running.first && passed(fence,lane.running.first->seq);any=true)finish(lane.running.pop(),lane);

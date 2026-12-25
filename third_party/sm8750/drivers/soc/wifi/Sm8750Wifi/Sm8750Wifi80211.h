@@ -245,7 +245,7 @@ void note80211(const char *fmt, ...)
 {
   va_list ap;
   va_start(ap, fmt);
-  erhai_log::vlogf("Sm8750Wifi80211: ", fmt, ap);
+  zhiyu_log::vlogf("Sm8750Wifi80211: ", fmt, ap);
   va_end(ap);
 }
 // machdep.sm8750_wifi_a80211 (root to write): the accept mode, read and set at run time. Filled in at run time rather than by
@@ -513,7 +513,7 @@ void Sm8750Wifi80211::attachStep()
   if (!named) fNetif->setProperty("IOInterfaceName", fIfName);
   iff_filter filter = {};
   filter.iff_cookie = this;
-  filter.iff_name = "org.erhai.driver.Sm8750Wifi80211";
+  filter.iff_name = "org.zhiyu.driver.Sm8750Wifi80211";
   filter.iff_protocol = 0;   // every protocol's ioctls
   filter.iff_event = &Sm8750Wifi80211::filterEvent;
   filter.iff_ioctl = &Sm8750Wifi80211::filterIoctl;

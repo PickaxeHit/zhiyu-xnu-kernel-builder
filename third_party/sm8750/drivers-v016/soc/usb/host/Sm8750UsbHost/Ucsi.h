@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// The UCSI connector status, as ErhaiPower hands it on (Sm8750UsbcContract.h). Portable, no I/O. The UCSI specification (Intel, 1.2),
+// The UCSI connector status, as ZhiyuPower hands it on (Sm8750UsbcContract.h). Portable, no I/O. The UCSI specification (Intel, 1.2),
 // GET_CONNECTOR_STATUS.
 #pragma once
 #include <stdint.h>

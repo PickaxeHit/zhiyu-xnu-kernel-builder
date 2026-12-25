@@ -7,7 +7,7 @@
 #include "Wcd9390.h"
 #include "ZhiyuMicBoard.h"
 
-namespace erhai {
+namespace zhiyu {
 namespace {
 constexpr unsigned anaBias=0x3001, anaClock=0x3408, digitalClock=0x3409, txBiasClock=0x3417;
 constexpr unsigned req=0x3457, swrRate=0x3405;

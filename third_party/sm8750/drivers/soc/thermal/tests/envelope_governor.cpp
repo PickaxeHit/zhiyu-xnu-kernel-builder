@@ -45,7 +45,7 @@ scmi::Domain makeDomain(const uint32_t (&table)[16])
     return d;
 }
 
-// What erhai_gpu_levels_khz returns for this board's bin 2, and with the top at 342 MHz (no ACD).
+// What zhiyu_gpu_levels_khz returns for this board's bin 2, and with the top at 342 MHz (no ACD).
 constexpr uint32_t kBin2[14] = {160000, 222000, 342000, 389000, 443000, 525000, 607000,
                                 660000, 734000, 832000, 900000, 967000, 1050000, 1100000};
 constexpr unsigned kBin2NoAcd = 3;
@@ -63,7 +63,7 @@ Zones boardZones()
 // Every passive zone of a CPU cluster at one temperature.
 void sampleCluster(Zones &z, unsigned cluster, int milliC, uint64_t ms)
 {
-    for (unsigned s = 1; s <= erhai::tsens[cluster].passiveLast; ++s) z.sample(z.tsens[cluster][s], milliC, ms);
+    for (unsigned s = 1; s <= zhiyu::tsens[cluster].passiveLast; ++s) z.sample(z.tsens[cluster][s], milliC, ms);
 }
 
 void testCpuFullSpeedBelowPassiveTrip()

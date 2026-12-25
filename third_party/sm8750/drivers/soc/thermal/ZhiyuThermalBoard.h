@@ -4,7 +4,7 @@
 // linux-sm8750 658c139dd9f3f51acd019545febb65f7a7956be2.
 #pragma once
 #include <stdint.h>
-namespace erhai {
+namespace zhiyu {
 // Sensors 1..passiveLast carry the controller's passive zones.
 struct Controller { uint32_t tm; unsigned count, passiveLast; };
 constexpr Controller tsens[] = {{0xc228000,15,12},{0xc229000,7,4},{0xc22a000,16,8},{0xc22b000,9,0}};

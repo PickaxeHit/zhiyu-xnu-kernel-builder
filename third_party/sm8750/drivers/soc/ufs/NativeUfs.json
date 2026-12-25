@@ -1,6 +1,6 @@
 {
   "name": "NativeUfs",
-  "bundle": "org.erhai.driver.NativeUfs",
+  "bundle": "org.zhiyu.driver.NativeUfs",
   "copyright": "Copyright © 2026 Leo Zhang; Copyright © 2026 blu-sharky",
   "version": "1.0.0",
   "objects": "@OUT@/native-kexts/NativeUfs/objects.json",
@@ -16,7 +16,7 @@
   },
   "personalities": {
     "NativeUfsRoot": {
-      "CFBundleIdentifier": "org.erhai.driver.NativeUfs",
+      "CFBundleIdentifier": "org.zhiyu.driver.NativeUfs",
       "IOClass": "NativeUfs",
       "IOProviderClass": "IOPlatformExpertDevice",
       "IOProbeScore": 1000,

@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <initializer_list>
 #include <vector>
-using namespace erhaipower;
+using namespace zhiyupower;
 
 static uint32_t fixed(uint32_t mv, uint32_t ma) { return (mv / 50) << 10 | ma / 10; }
 static uint32_t apdo(uint32_t minMv, uint32_t maxMv, uint32_t ma) {
@@ -521,7 +521,7 @@ int main() {
         Sim s; s.f.pump.ready = s.f.pump.blocked = true; s.tick(1000);
         assert(!s.m.pumpWant.session && s.find(Pdo, 9000) > s.find(Icl, 500000) && s.m.supply.pump.missing);
     }
-    // QC 9 V (qcom_battmgr_pd_update's QC line) and PPS through the pumps (erhai_pps.c).
+    // QC 9 V (qcom_battmgr_pd_update's QC line) and PPS through the pumps (zhiyu_pps.c).
     { // QC: HVDCP detection on a DCP every 30 s; once the firmware names HVDCP: 500 mA, 9 V, then
       // USB_CURR_MAX capped at 3 A and one AICL at 9 V.
         Sim s; s.dcp(); s.tick();
@@ -698,7 +698,7 @@ int main() {
         Sim n; n.m.otgRequest = true; n.run(20000);
         assert(n.count(OtgAp) == 0 && n.count(OtgVbus) == 0 && n.count(OtgMa) == 0);
     }
-    { // Runtime input suspend hold (erhai-input-suspend): suspends buck input with Icl=0,
+    { // Runtime input suspend hold (zhiyu-input-suspend): suspends buck input with Icl=0,
       // keeps suspension even if firmware reports offline or after wake, and releases on 0.
         Sim s; s.raise();
         size_t at = s.mark();

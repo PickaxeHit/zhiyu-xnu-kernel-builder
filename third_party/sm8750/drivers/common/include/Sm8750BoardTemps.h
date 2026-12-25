@@ -3,7 +3,7 @@
 // charger's and the two connector thermistors, for charging safety (Sm8750Power) and any other kext. C and C++.
 //
 // Two ways to ask:
-//   - linked: sm8750_thermal_board_temps(&t), with org.erhai.driver.Sm8750Thermal named as a library in the caller's
+//   - linked: sm8750_thermal_board_temps(&t), with org.zhiyu.driver.Sm8750Thermal named as a library in the caller's
 //     tooling/k27/kext/<name>.json and Sm8750Thermal listed before the caller in configs/k27-native-kexts.txt;
 //   - not linked: callPlatformFunction("sm8750-thermal-board-temps", false, &t, nullptr, nullptr, nullptr) on the registered
 //     Sm8750Thermal service (IOService::serviceMatching("Sm8750Thermal")): kIOReturnSuccess when filled, kIOReturnBadArgument for a

@@ -26,7 +26,7 @@ def host_inventory(work):
     work.mkdir(parents=True, exist_ok=True)
     board = runpy.run_path(str(PROJECT / 'tools/board.py'))
     subprocess.run([sys.executable, VIDEO / 'video-pin.py', board['TOML'],
-                    board['PINS'] / 'vendor-firmware.lock.toml', work / 'ErhaiVideoBoard.h'], check=True)
+                    board['PINS'] / 'vendor-firmware.lock.toml', work / 'ZhiyuVideoBoard.h'], check=True)
     tool = work / 'video-service-inventory'
     # Without -Wall: the imported video headers do not build warning-free with GCC.
     subprocess.run(['c++', '-std=c++17', '-O1', '-I', work, '-I', VIDEO, '-I', VIDEO / 'vt',
@@ -38,7 +38,7 @@ def info_plist(inventory):
     # Keys as in the stock AppleVideoDecoder.bundle; without VTAllowSandboxedDecode, which VTDecoderXPCService reads as allowed.
     implementations = [{
         'CMClassID': 'com.apple.videotoolbox.videodecoder',
-        'CMClassImplementationID': 'org.erhai.sm8750video.service.' + item['Codec'],
+        'CMClassImplementationID': 'org.zhiyu.sm8750video.service.' + item['Codec'],
         'CMClassImplementationName': item['Entry']['CMClassImplementationName'] + ' service',
         'CMClassImplementationVersion': 1,
         'CMExecutableArchitectures': ['arm64e'],
@@ -53,7 +53,7 @@ def info_plist(inventory):
     info = {
         'CFBundleDevelopmentRegion': 'en',
         'CFBundleExecutable': NAME,
-        'CFBundleIdentifier': 'org.erhai.sm8750video.service',
+        'CFBundleIdentifier': 'org.zhiyu.sm8750video.service',
         'CFBundleInfoDictionaryVersion': '6.0',
         'CFBundleName': NAME,
         'CFBundlePackageType': 'BNDL',

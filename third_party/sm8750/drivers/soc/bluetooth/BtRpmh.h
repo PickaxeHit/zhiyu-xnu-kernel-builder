@@ -9,9 +9,9 @@
 // as every other user does, so nothing in here may sleep: with `delayUs` the poll is a busy wait of kTcsPollUs steps
 // (sleeping or logging under the DRV-2 lock stalls callers such as Sm8750Gpu and fails GPU bring-up); `sleepMs`
 // (1 ms steps) is only the fallback of a caller that gives no `delayUs`.
-// The same sequence as Sm8750Wifi.cpp's vrmLocked and ErhaiKeyboard.cpp's voteLocked (this repository, BSD-2-Clause-Patent), over
+// The same sequence as Sm8750Wifi.cpp's vrmLocked and ZhiyuKeyboard.cpp's voteLocked (this repository, BSD-2-Clause-Patent), over
 // callbacks so the host tests (tests/bt_bringup_host.cpp) run it against an RSC model; the register layout and the cmd-db lookup are
-// package/ErhaiKeyboard/CmdDb.h's (included, not copied).
+// package/ZhiyuKeyboard/CmdDb.h's (included, not copied).
 #pragma once
 #include <stdint.h>
 #include "CmdDb.h"

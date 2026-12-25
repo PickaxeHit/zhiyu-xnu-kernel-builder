@@ -10,7 +10,7 @@
 // up while either radio runs, come up before either enable pin rises, and only the last user may take them down.
 //
 // The words (32 bits each, defined by Sm8750Gpu in board/Sm8750Gpu.cpp next to sm8750_scm_owner, as it owns the DRV-2 and GCC vote
-// words: Sm8750Gpu links before both radios, whose descriptors name org.erhai.driver.Sm8750Gpu as a library, so the KC resolves
+// words: Sm8750Gpu links before both radios, whose descriptors name org.zhiyu.driver.Sm8750Gpu as a library, so the KC resolves
 // every import to that one copy; the KC linker merges weak definitions only inside one kext, tooling/k27/coalesce-weak.py, so a word
 // each user defined for itself would split):
 //   sm8750_wcn_rails_state   bits 7:0 the owners (SM8750_WCN_WLAN, SM8750_WCN_BT); bits 15:8 the rails whose enable this helper added
@@ -92,10 +92,10 @@ typedef struct Sm8750WcnRail {
     uint8_t min_mode;
 } Sm8750WcnRail;
 enum { SM8750_WCN_RAIL_COUNT = 8, SM8750_WCN_VOTED_RAILS = 6 };
-#include "ErhaiWifiBoard.h"
+#include "ZhiyuWifiBoard.h"
 #define WCN_RAIL(supply, label, resource, sid, smps, ldo, order, lo, hi, mode) \
     {supply, label, resource, sid, smps, ldo, order, lo, hi, mode},
-static const Sm8750WcnRail sm8750_wcn_rail_table[SM8750_WCN_RAIL_COUNT] = { ERHAI_WIFI_RAILS(WCN_RAIL) };
+static const Sm8750WcnRail sm8750_wcn_rail_table[SM8750_WCN_RAIL_COUNT] = { ZHIYU_WIFI_RAILS(WCN_RAIL) };
 #undef WCN_RAIL
 static inline uint8_t sm8750_wcn_smps_page(unsigned n) { return (uint8_t)(0x9b + 3 * (n - 1)); }
 static inline uint8_t sm8750_wcn_ldo_page(unsigned n) { return (uint8_t)(0xc0 + n); }

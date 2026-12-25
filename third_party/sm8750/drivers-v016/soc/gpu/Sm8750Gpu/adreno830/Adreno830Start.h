@@ -11,7 +11,7 @@
  * hypervisor or the firmware controls (sGFSR, the CB FSRs, CP_RB_RPTR/WPTR at ring start, CP_SQE_CNTL, the GMU AO bits
  * 3/5, GMU2HOST bit 23) are only recorded (section 10); only functional bits are gates.
  *
- * pagani-gpu-irq=1 (the erhai board's) starts with the fence interrupt wanted (machdep.sm8750_gpu_irq turns it off and on at run
+ * pagani-gpu-irq=1 (the zhiyu board's) starts with the fence interrupt wanted (machdep.sm8750_gpu_irq turns it off and on at run
  * time); S0 hands it to the status block (adreno830_status_knobs): the RUN row ends with " i1" (" i0" polled).
  * pagani-gpu-hwsched is reserved: anything but 0 stops S0 with reason 24.
  *

@@ -11,13 +11,13 @@ work = Path('/build/audio')
 source = repo / 'drivers/soc/audio/Sm8750Audio'
 stage = work / 'output-frontend'
 stage.mkdir(exist_ok=True)
-channels = tomllib.loads((repo/'boards/erhai/board.toml').read_text())['audio']['capture']['channels']
+channels = tomllib.loads((repo/'boards/zhiyu/board.toml').read_text())['audio']['capture']['channels']
 if channels != 2:
-    raise SystemExit('The Erhai capture transport exposes interleaved stereo')
+    raise SystemExit('The Zhiyu capture transport exposes interleaved stereo')
 (stage/'ZhiyuAudioFrontend.h').write_text('// SPDX-License-Identifier: BSD-2-Clause-Patent\n'
-    '#pragma once\nnamespace erhai_frontend { constexpr unsigned inputChannels = '
+    '#pragma once\nnamespace zhiyu_frontend { constexpr unsigned inputChannels = '
     + str(channels) + '; }\n')
 drivers = runpy.run_path(str(repo / 'tools/build-support/drivers.py'))
-drivers['compile_driver']('ErhaiAudioOutput',
-    [local / 'ErhaiAudioOutput.cpp', source / 'Sm8750AudioDevice.cpp'],
-    [stage, repo / 'drivers/soc/audio', source, drivers['INCLUDE']], descriptor=local / 'ErhaiAudioOutput.json')
+drivers['compile_driver']('ZhiyuAudioOutput',
+    [local / 'ZhiyuAudioOutput.cpp', source / 'Sm8750AudioDevice.cpp'],
+    [stage, repo / 'drivers/soc/audio', source, drivers['INCLUDE']], descriptor=local / 'ZhiyuAudioOutput.json')

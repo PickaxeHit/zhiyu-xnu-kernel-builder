@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-namespace erhaitouch::stylus {
+namespace zhiyutouch::stylus {
 constexpr int32_t kPanelW=33920,kPanelH=24000;
 inline uint16_t le16(const uint8_t *p){return p[0]|uint16_t(p[1])<<8;}
 template<class T> constexpr T clamp(T x,T lo,T hi){return x<lo?lo:x>hi?hi:x;}
@@ -204,7 +204,7 @@ inline void put16(uint8_t *out, int32_t value)
 }
 }  // namespace detail
 
-// Clamp in panel space, then rotate clockwise as ErhaiTouch does. Scale the
+// Clamp in panel space, then rotate clockwise as ZhiyuTouch does. Scale the
 // rotated desktop onto the descriptor's fixed logical bounds, rounding to the
 // nearest integer. The signed tilt components follow the same clockwise transform.
 inline PenSample mapPen(PenSample sample, uint32_t degrees)
@@ -334,5 +334,5 @@ bool scanModeCommand(uint8_t penType,Write write,Read read,Sleep sleep){
     }
     return false;
 }
-} // namespace erhaitouch::stylus
+} // namespace zhiyutouch::stylus
 #endif

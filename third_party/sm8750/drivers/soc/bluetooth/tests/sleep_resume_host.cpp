@@ -4,7 +4,7 @@
 //     failing with EAGAIN, select(FWRITE) reports not-ready while boot < 0, and parked sleep
 //     (boot == 0) keeps select(FREAD) and blocking read waiting without EIO.
 //   - BtBringup.h sleepMode / uartSuspend / uartResume: keeps BT_EN high, shared rails held,
-//     TLMM default pins, buffered RX bytes, and ErhaiBtHciShim state across sleep while parking
+//     TLMM default pins, buffered RX bytes, and ZhiyuBtHciShim state across sleep while parking
 //     QUP2 SE6 and recovering cleanly even from full CX collapse without HCI_Reset/fw reload.
 #include "BtBringup.h"
 #include "ZhiyuBtHciShim.h"
@@ -411,7 +411,7 @@ static void testUartSuspendResumePreservesControllerAndState()
   gB.port.raw = gStream;
   gB.port.rawCap = sizeof gStream;
   gB.port.rawHave = 0;
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
   const uint8_t leFeatCmd[] = {0x01, 0x03, 0x20, 0x00};
   (void)leFeatCmd;

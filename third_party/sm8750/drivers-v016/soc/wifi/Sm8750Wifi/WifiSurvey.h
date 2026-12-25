@@ -411,7 +411,7 @@ inline const char *s2crType(uint32_t s2cr)
 }
 
 // ------------------------------------------------------------------------------------------- the AOP command database, read only
-// The address of an RPMh resource by name (package/ErhaiKeyboard/CmdDb.h, same repository, re-expressed here in this namespace).
+// The address of an RPMh resource by name (package/ZhiyuKeyboard/CmdDb.h, same repository, re-expressed here in this namespace).
 // Header: u32 version, u32 magic, 8 slave records of 16 bytes (u16 id, header offset, data offset, entry count, ...), u32 checksum,
 // u32 reserved, then the data area the offsets count from (byte 144). Entries are 24 bytes: an 8-byte id, two u32 priorities, u32
 // address, u16 aux length, u16 aux offset. Returns 0 with the address, -1 not a cmd-db, -2 no such resource, -3 corrupt.

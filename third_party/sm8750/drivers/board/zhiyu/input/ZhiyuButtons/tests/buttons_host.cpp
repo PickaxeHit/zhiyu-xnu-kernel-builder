@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Host test of ErhaiButtons's portable parts: SpmiObserver.h on an SPMI arbiter v7 model (APID map, owner table, observer
+// Host test of ZhiyuButtons's portable parts: SpmiObserver.h on an SPMI arbiter v7 model (APID map, owner table, observer
 // channels), Buttons.h's decoding and debounce, PowerKey.h (the power key held back for Sm8750Policy, through the debounce at the
 // 10 ms rate, and its reset after a wake), and HidReports.h's buttons descriptor (parsed item by item: the bits it declares are
 // the bits the driver sends).
@@ -12,7 +12,7 @@
 #include <map>
 #include <vector>
 
-using namespace erhaibuttons;
+using namespace zhiyubuttons;
 using namespace sm8750spmi;
 static int failures;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
@@ -243,7 +243,7 @@ static void testAdaptivePolling()
   }
 }
 
-// The poll loop's power-key path as ErhaiButtons.cpp runs it: raw samples every 10 ms through Debounce, PowerKey on its output, the
+// The poll loop's power-key path as ZhiyuButtons.cpp runs it: raw samples every 10 ms through Debounce, PowerKey on its output, the
 // report to macOS per sample, Sm8750Policy's answer. Records every report change and every question to Sm8750Policy.
 struct KeyRun {
   struct Ask { uint64_t at; uint32_t heldMs; };

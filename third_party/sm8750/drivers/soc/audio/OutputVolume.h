@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
-#ifndef ERHAI_AUDIO_OUTPUT_VOLUME_H
-#define ERHAI_AUDIO_OUTPUT_VOLUME_H
+#ifndef ZHIYU_AUDIO_OUTPUT_VOLUME_H
+#define ZHIYU_AUDIO_OUTPUT_VOLUME_H
 
 #include <stdint.h>
 
 /* Built-in speaker output shares one -60..0 dB linear-in-dB curve between
  * the IOAudio2 range map published to the HAL (0.6 dB/step, transfer
- * function 0) and the PCM gain applied in ErhaiAudio::fill(). Raw 0 is
+ * function 0) and the PCM gain applied in ZhiyuAudio::fill(). Raw 0 is
  * exact silence; raw 1..100 maps -59.4..0 dB as Q15 (32767 = 0 dB). */
-#define ERHAI_OUTPUT_VOLUME_FLOOR_DB (-60)
-#define ERHAI_OUTPUT_VOLUME_STEPS 100
-#define ERHAI_OUTPUT_VOLUME_Q15_ONE 32767
+#define ZHIYU_OUTPUT_VOLUME_FLOOR_DB (-60)
+#define ZHIYU_OUTPUT_VOLUME_STEPS 100
+#define ZHIYU_OUTPUT_VOLUME_Q15_ONE 32767
 
-static inline int32_t erhai_output_volume_q15(int percent)
+static inline int32_t zhiyu_output_volume_q15(int percent)
 {
     static const int16_t gain[101] = {
         0, 35, 38, 40, 43, 46, 50, 53, 57, 61,
@@ -29,19 +29,19 @@ static inline int32_t erhai_output_volume_q15(int percent)
     };
     if (percent <= 0)
         return 0;
-    if (percent >= ERHAI_OUTPUT_VOLUME_STEPS)
-        return ERHAI_OUTPUT_VOLUME_Q15_ONE;
+    if (percent >= ZHIYU_OUTPUT_VOLUME_STEPS)
+        return ZHIYU_OUTPUT_VOLUME_Q15_ONE;
     return gain[percent];
 }
 
-static inline int16_t erhai_output_scale_sample(int16_t sample, int32_t gain_q15)
+static inline int16_t zhiyu_output_scale_sample(int16_t sample, int32_t gain_q15)
 {
-    return (int16_t)(((int32_t)sample * gain_q15) / ERHAI_OUTPUT_VOLUME_Q15_ONE);
+    return (int16_t)(((int32_t)sample * gain_q15) / ZHIYU_OUTPUT_VOLUME_Q15_ONE);
 }
 
 #ifdef __cplusplus
 template <class Dictionary, class Array, class SetNumber>
-static bool erhai_output_level_dictionary(Dictionary *d, uint32_t value, SetNumber number, uint32_t channels = 2)
+static bool zhiyu_output_level_dictionary(Dictionary *d, uint32_t value, SetNumber number, uint32_t channels = 2)
 {
     Dictionary *range = Dictionary::withCapacity(4);
     Array *map = Array::withCapacity(1);
@@ -53,16 +53,16 @@ static bool erhai_output_level_dictionary(Dictionary *d, uint32_t value, SetNumb
         return false;
     }
     number(range, "start int value", 0, 32);
-    number(range, "start db value", uint64_t((int64_t)ERHAI_OUTPUT_VOLUME_FLOOR_DB) << 32, 64);
-    number(range, "integer steps", ERHAI_OUTPUT_VOLUME_STEPS, 32);
+    number(range, "start db value", uint64_t((int64_t)ZHIYU_OUTPUT_VOLUME_FLOOR_DB) << 32, 64);
+    number(range, "integer steps", ZHIYU_OUTPUT_VOLUME_STEPS, 32);
     /* Round down to 24 fractional bits so Float32 endpoints stay <= 0 dB. */
-    number(range, "db per step", (((uint64_t)(uint32_t)(-ERHAI_OUTPUT_VOLUME_FLOOR_DB) << 24) / ERHAI_OUTPUT_VOLUME_STEPS) << 8, 64);
+    number(range, "db per step", (((uint64_t)(uint32_t)(-ZHIYU_OUTPUT_VOLUME_FLOOR_DB) << 24) / ZHIYU_OUTPUT_VOLUME_STEPS) << 8, 64);
     map->setObject(range);
     d->setObject("range map", map);
     range->release();
     map->release();
     number(d, "minimum value", 0, 32);
-    number(d, "maximum value", ERHAI_OUTPUT_VOLUME_STEPS, 32);
+    number(d, "maximum value", ZHIYU_OUTPUT_VOLUME_STEPS, 32);
     number(d, "transfer function", 0, 32);
     number(d, "left value", value, 32);
     number(d, "center value", value, 32);

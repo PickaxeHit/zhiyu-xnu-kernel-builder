@@ -6,7 +6,7 @@
 
 namespace {
 
-using namespace erhaitouch;
+using namespace zhiyutouch;
 
 struct MockSpiSlave {
     bool clk = false;

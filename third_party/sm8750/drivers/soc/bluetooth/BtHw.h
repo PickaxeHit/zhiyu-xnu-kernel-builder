@@ -9,7 +9,7 @@
 //   ARB   = drivers/spmi/spmi-pmic-arb.c (v7): the owner channel of an APID
 #pragma once
 #include <stdint.h>
-#include "ErhaiWifiBoard.h"
+#include "ZhiyuWifiBoard.h"
 
 namespace sm8750bt {
 
@@ -72,7 +72,7 @@ constexpr RcgEntry kS6Table[] = {
 static_assert(sizeof kS6Table / sizeof kS6Table[0] == kS6RateCount, "one table entry per rate");
 constexpr uint32_t kRcgCmdUpdate = 1u << 0, kRcgCmdRootOff = 1u << 31, kRcgUpdatePolls = 500;
 constexpr uint32_t kRcgCfgMask = 0x1fu | 7u << 8 | 3u << 12 | 1u << 20;   // half divider, source, M/N mode, hardware control
-// The GCC window levels 2 and up map: the vote word, the five CBCRs and the RCG (0x100000 + 0x60000, ErhaiTouch's window).
+// The GCC window levels 2 and up map: the vote word, the five CBCRs and the RCG (0x100000 + 0x60000, ZhiyuTouch's window).
 constexpr uint64_t kGccBytes = 0x60000;
 
 // ---- TLMM (pinctrl@f100000): the UART's pins and the PMU's two TLMM lines ----
@@ -91,7 +91,7 @@ struct Pin {
 // (CTS, RTS); wlan-en-state gpio16 GPIO pull-down output low. The SE itself reports the RX line (SE_GENI_IOS bit 0) and CTS
 // (bit 1, low = asserted).
 constexpr Pin kPins[] = {{"CTS", 24, 1, -1, false}, {"RTS", 25, 1, -1, false}, {"TX", 26, 1, 1, false},
-                         {"RX", 27, 1, 1, false},   {"WLAN_EN", ERHAI_WIFI_WLAN_EN, 0, -1, true}};
+                         {"RX", 27, 1, 1, false},   {"WLAN_EN", ZHIYU_WIFI_WLAN_EN, 0, -1, true}};
 constexpr unsigned kPinCount = sizeof kPins / sizeof kPins[0];
 enum : unsigned { kPinCts = 0, kPinRts, kPinTx, kPinRx, kPinWlanEn };
 constexpr uint64_t tlmmCfg(unsigned gpio) { return kTlmm + uint64_t(gpio) * kTlmmStride; }
@@ -103,7 +103,7 @@ constexpr unsigned kUartDriveMa = 2;   // the DT's drive-strength for all four
 // ---- BT_EN: pm8550ve "f" (SPMI SID 5) GPIO 3 ----
 // A PMIC GPIO n is peripheral 0x88 + n - 1 (gpio@8800, DT gpio numbers are 1-based: PGPIO's PMIC_GPIO_PHYSICAL_OFFSET), so
 // PPID 0x58a. The stock state (DT bt-en-default-state): function normal, VIN1, no bias, output low.
-constexpr uint8_t kBtEnSid = ERHAI_WIFI_BT_SID, kBtEnPage = ERHAI_WIFI_BT_PAGE;
+constexpr uint8_t kBtEnSid = ZHIYU_WIFI_BT_SID, kBtEnPage = ZHIYU_WIFI_BT_PAGE;
 constexpr uint16_t kBtEnPpid = uint16_t(kBtEnSid << 8 | kBtEnPage);
 // PGPIO registers: TYPE 0x04 (0x10 = GPIO), SUBTYPE 0x05 (0x10..0x15 the LV/MV kinds), STATUS1 0x08, RT_STS 0x10 (bit 0 the pin's
 // level while its input is enabled), MODE_CTL 0x40 (LV/MV: 1:0 direction 0 in, 1 out, 2 in+out, 3 analog), DIG_VIN_CTL 0x41

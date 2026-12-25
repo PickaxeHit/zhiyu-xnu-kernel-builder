@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "AudioSequence.h"
 
-namespace erhai {
+namespace zhiyu {
 
 // A full queue drops and counts: the DSP is still there, and the exchange that lost its answer times out like any other.
 template<typename T, unsigned N> struct RxRing {

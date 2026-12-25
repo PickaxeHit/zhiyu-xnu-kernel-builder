@@ -22,7 +22,7 @@ class InfoPlist(unittest.TestCase):
     def test_one_entry_per_host_decoder(self):
         self.assertEqual(len(self.inventory), 4)
         ids = [e['CMClassImplementationID'] for e in self.entries]
-        self.assertEqual(ids, ['org.erhai.sm8750video.service.' + c for c in ('avc', 'hevc', 'vp9', 'av1')])
+        self.assertEqual(ids, ['org.zhiyu.sm8750video.service.' + c for c in ('avc', 'hevc', 'vp9', 'av1')])
         for entry, host in zip(self.entries, self.inventory):
             self.assertEqual(entry['CMMatchingInfo']['VTCodecType'], host['Entry']['VTCodecType'])
             self.assertEqual(entry['CMMatchingInfo']['VTDecoderCapabilities'], host['Entry']['VTDecoderCapabilities'])

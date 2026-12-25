@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
-#define ERHAI_HOST_TEST 1
+#define ZHIYU_HOST_TEST 1
 #include <algorithm>
 #include <condition_variable>
 #include <cstdarg>

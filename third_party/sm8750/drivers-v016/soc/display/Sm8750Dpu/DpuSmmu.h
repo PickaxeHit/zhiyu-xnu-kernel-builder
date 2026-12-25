@@ -9,7 +9,7 @@
 //   L1[0] -> L2 for 0-1 GiB; L1[1] invalid; L1[2], L1[3] = 1 GiB identity blocks for 0x80000000-0xffffffff, read-write (what the
 //   bank passed through untranslated before: the boot framebuffer at 0xfc800000 keeps scanning through the switch, and the rest of
 //   DDR below 4 GiB stays reachable as before); L2 -> the L3 tables of the windows (kPools): the panel's
-//   surfaces from IOVA 0x10000000 (64 MiB each on Erhai for the 150% 4522x3200 canvas), its cursors, and the external output's
+//   surfaces from IOVA 0x10000000 (64 MiB each on Zhiyu for the 150% 4522x3200 canvas), its cursors, and the external output's
 //   two (their L3 tables a buffer of their own), mapped read-only, each followed by a guard of 4 pages on a zeroed scratch page (a
 //   fetch burst past the last row reads zeros instead of faulting).
 // Format: chosen at run time from what the bank is (CBAR type 1: stage 1, stage 2 bypass, AArch64 descriptors with CBA2R VA64 = 1,
@@ -88,12 +88,12 @@ struct Pool {
   constexpr uint32_t end() const { return iova(slots); }
 };
 constexpr unsigned kSlots = 4, kCursorSlots = 16;   // 16 windows cover WindowServer's cursor pool without live TLBIALL thrash
-constexpr Pool kSurfaces{0x10000000u, kSmmuSlotBytes, kSlots, kL3FirstPage};       // 64 MiB on Erhai: 32 tables a slot
+constexpr Pool kSurfaces{0x10000000u, kSmmuSlotBytes, kSlots, kL3FirstPage};       // 64 MiB on Zhiyu: 32 tables a slot
 constexpr Pool kCursors{0x20000000u, 2u << 20, kCursorSlots, kSurfaces.endL3()};
 // 64 MiB hold a 3840x2160 frame with its flags and guard.
 constexpr Pool kExternalSurfaces{0x22000000u, 64u << 20, kExternal ? kSlots : 0, kCursors.endL3()};
 constexpr Pool kExternalCursors{0x32000000u, 2u << 20, kExternal ? kCursorSlots : 0, kExternalSurfaces.endL3()};
-// Both contiguous: the panel's (146 pages, 584 KiB, on Erhai), and the external output's level 3, only where there is one to drive.
+// Both contiguous: the panel's (146 pages, 584 KiB, on Zhiyu), and the external output's level 3, only where there is one to drive.
 constexpr unsigned kTablePages = kCursors.endL3(), kExternalTablePages = kExternalCursors.endL3() - kTablePages;
 constexpr uint64_t kTableBytes = uint64_t(kTablePages) * 4096, kExternalTableBytes = uint64_t(kExternalTablePages) * 4096;
 constexpr uint64_t kIdentityBase = 0x80000000ull, kIdentityEnd = 0x100000000ull;

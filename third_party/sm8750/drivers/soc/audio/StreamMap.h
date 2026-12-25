@@ -2,9 +2,9 @@
 #pragma once
 #include "ZhiyuAudioBoard.h"
 #include "../wifi/Sm8750Wifi/WifiSmmuWindow.h"
-namespace erhai {
+namespace zhiyu {
 using namespace sm8750wifi::iova;
-constexpr unsigned count = sizeof(erhai_audio_sids) / sizeof(*erhai_audio_sids);
+constexpr unsigned count = sizeof(zhiyu_audio_sids) / sizeof(*zhiyu_audio_sids);
 struct Match { unsigned slot; uint32_t oldSmr, oldS2cr, desired; };
 template<class Registers>
 bool findAudioBank(Registers &mmu, Match (&matches)[count], unsigned &nMatches, unsigned &bank, unsigned &cb, unsigned &oas) {
@@ -13,7 +13,7 @@ bool findAudioBank(Registers &mmu, Match (&matches)[count], unsigned &nMatches, 
     if (groups > 128) groups = 128;
     oas = idr2Oas(id2);
     if (!(id0 & kIdr0S1ts) || !(id2 & kIdr2Ptfs4k) || (id1 >> 31) || !groups || banks < 2 ||
-        banks > 128 || (pages + banks)*4096 > ERHAI_AUDIO_SMMU_SIZE || !oas || oas > 5) return false;
+        banks > 128 || (pages + banks)*4096 > ZHIYU_AUDIO_SMMU_SIZE || !oas || oas > 5) return false;
     bool used[128] = {}, covered[count] = {};
     unsigned freeSlots[count], nFree = 0;
     nMatches = 0;
@@ -24,7 +24,7 @@ bool findAudioBank(Registers &mmu, Match (&matches)[count], unsigned &nMatches, 
         if (type == 0 && assigned < banks) used[assigned] = true;
         unsigned hit = 0;
         for (unsigned j=0; j<count; ++j) {
-            if ((erhai_audio_sids[j] ^ smr) & 0x7fff & ~mask) continue;
+            if ((zhiyu_audio_sids[j] ^ smr) & 0x7fff & ~mask) continue;
             if (covered[j]) return false;
             covered[j] = true;
             ++hit;
@@ -38,7 +38,7 @@ bool findAudioBank(Registers &mmu, Match (&matches)[count], unsigned &nMatches, 
     for (unsigned i=0; i<count; ++i) if (!covered[i]) {
         if (!nFree) return false;
         unsigned slot = freeSlots[--nFree];
-        matches[nMatches++] = {slot, mmu.read(smrOffset(slot)), mmu.read(s2crOffset(slot)), 0x80000000u | erhai_audio_sids[i]};
+        matches[nMatches++] = {slot, mmu.read(smrOffset(slot)), mmu.read(s2crOffset(slot)), 0x80000000u | zhiyu_audio_sids[i]};
     }
     // Stage-2-only banks precede the stage-1 banks. Allocate from the high end like Sm8750Wifi and Sm8750Sensors.
     const unsigned firstS1 = (id1 >> 16) & 255;

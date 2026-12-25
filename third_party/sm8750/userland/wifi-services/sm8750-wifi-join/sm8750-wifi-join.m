@@ -3,7 +3,7 @@
 //
 //   /usr/local/libexec/sm8750-wifi-join [FILE]      (FILE defaults to /private/var/db/sm8750-wifi/profile)
 //
-// Run as root at boot by the LaunchDaemon org.erhai.sm8750-wifi-join. The file is the owner's and stays on the tablet: it must
+// Run as root at boot by the LaunchDaemon org.zhiyu.sm8750-wifi-join. The file is the owner's and stays on the tablet: it must
 // be a regular file owned by root with no group or other permission bits (like an ssh key), in a directory owned by root with
 // none either; anything else is refused without reading it. Its lines, `key=value`, value to the end of the line:
 //   ssid=NAME            the network's name, 1 to 32 bytes, as it is (no quoting)

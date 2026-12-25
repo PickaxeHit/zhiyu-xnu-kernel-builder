@@ -3,8 +3,8 @@
 #include "A830Regs.h"
 #include "Adreno830Status.h"
 #if !defined(ADRENO830_HOST_TEST)
-#include "FrameTrace.h"   /* erhai: the frame timeline ring (Sm8750Gpu.cpp), off by default */
-extern "C" ErhaiTraceRing erhai_trace_gpu;
+#include "FrameTrace.h"   /* zhiyu: the frame timeline ring (Sm8750Gpu.cpp), off by default */
+extern "C" ZhiyuTraceRing zhiyu_trace_gpu;
 #endif
 
 extern "C" {__attribute__((weak)) volatile uint32_t pagani_screen_state;}
@@ -203,7 +203,7 @@ void A830Dcvs::noteFrame(uint64_t since,uint64_t done,uint64_t due,uint64_t peri
     governor_.frame(ran,khz(ceiling()),since,done,due,period);
 #if !defined(ADRENO830_HOST_TEST)
     if(done>since && due>since)
-        erhaiTrace(&erhai_trace_gpu,kErhaiTraceGpuFrame,ran/1000,uint32_t((done-since)/1000),uint32_t((due-since)/1000));
+        zhiyuTrace(&zhiyu_trace_gpu,kZhiyuTraceGpuFrame,ran/1000,uint32_t((done-since)/1000),uint32_t((due-since)/1000));
 #endif
 }
 
@@ -452,7 +452,7 @@ void A830Dcvs::vote(uint64_t now,uint8_t level,uint8_t bus,uint32_t busyPermille
     __atomic_store_n(&level_,level,__ATOMIC_RELEASE);
     __atomic_store_n(&levelSince_,now,__ATOMIC_RELEASE);
 #if !defined(ADRENO830_HOST_TEST)
-    erhaiTrace(&erhai_trace_gpu,kErhaiTraceGpuFreq,khz(level)/1000,0,uint32_t(level)|uint32_t(bus)<<8|1u<<16);
+    zhiyuTrace(&zhiyu_trace_gpu,kZhiyuTraceGpuFreq,khz(level)/1000,0,uint32_t(level)|uint32_t(bus)<<8|1u<<16);
 #endif
     ++stats_.votes;
     adreno830_status_add32(&adreno830_status.votes,1);
@@ -516,7 +516,7 @@ void A830Dcvs::periodic(uint64_t now)
     adreno830_status_dcvs(khz(level_)/1000,stats_.busyPermille,level_,bus_,khz(floor_)/1000,khz(ceiling())/1000,1,table_.count,
                           residency);
 #if !defined(ADRENO830_HOST_TEST)
-    erhaiTrace(&erhai_trace_gpu,kErhaiTraceGpuFreq,khz(level_)/1000,stats_.busyPermille,uint32_t(level_)|uint32_t(bus_)<<8);
+    zhiyuTrace(&zhiyu_trace_gpu,kZhiyuTraceGpuFreq,khz(level_)/1000,stats_.busyPermille,uint32_t(level_)|uint32_t(bus_)<<8);
 #endif
 }
 

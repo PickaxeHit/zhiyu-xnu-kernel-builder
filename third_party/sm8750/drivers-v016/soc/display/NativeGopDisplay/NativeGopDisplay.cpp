@@ -62,7 +62,7 @@
 #include "GopColorLog.h"                       // the Night Shift observer (native-gop-display-color-log=1; tests/gop_host.cpp)
 #include "GopShot.h"
 #include "CopyRows.h"
-#include "FrameTrace.h"                       // the frame timeline ring (machdep.erhai_trace_display_on, off by default)
+#include "FrameTrace.h"                       // the frame timeline ring (machdep.zhiyu_trace_display_on, off by default)
 #include "GpuFrame.h"
 
 using gopcompose::Job;
@@ -118,20 +118,20 @@ static bool gFrameTimed;     // a frame is under way whose deadline the GPU's cl
 
 // The panel's frame timeline (FrameTrace.h): swap submitted, programmed with its GPU fence, fence seen by the copy thread, flip call
 // and its latch, content counted as shown.
-static ErhaiTraceRing gDisplayTrace = {0, 16384, 0, nullptr}, gDisplayTraceIdle = {0, 1, 0, nullptr};
+static ZhiyuTraceRing gDisplayTrace = {0, 16384, 0, nullptr}, gDisplayTraceIdle = {0, 1, 0, nullptr};
 static struct sysctl_oid gDisplayTraceOids[2];
 static bool gDisplayTraceRegistered = false;
 static int displayTraceControl(struct sysctl_oid *oid, void *, int, struct sysctl_req *req)
 {
-    return erhaiTraceControl(&gDisplayTrace, oid, req);
+    return zhiyuTraceControl(&gDisplayTrace, oid, req);
 }
 static int displayTraceRead(struct sysctl_oid *, void *, int, struct sysctl_req *req)
 {
-    return erhaiTraceRead(&gDisplayTrace, req);
+    return zhiyuTraceRead(&gDisplayTrace, req);
 }
 
 // A line longer than the console's 254 characters goes out in pieces (drivers/common/log/LogLine.h).
-#define GOPLOG(fmt, ...) erhai_log::logf("NativeGopDisplay: ", fmt, ##__VA_ARGS__)
+#define GOPLOG(fmt, ...) zhiyu_log::logf("NativeGopDisplay: ", fmt, ##__VA_ARGS__)
 #define GOPSTATUS(...) do { if (fStatusLog) GOPLOG(__VA_ARGS__); } while (0)
 
 // NATIVE_GOP_IOMFB_ABI (tooling/k27/build-native-gop-display.sh, from the collection the kernel collection is built from):
@@ -518,7 +518,7 @@ private:
     // completions it climbed in every animation and looked like a stall (queue6's images, 114-400 a boot).
     uint64_t fSubmitted, fStalled, fBehind;
     uint64_t fSubmitTime[16], fFenceWaits, fFenceWaitNs, fFenceWaitMaxNs;   // swap submitted -> programmed (IOSurface fences)
-    ErhaiTraceRing *fTrace = &gDisplayTraceIdle;   // gDisplayTrace for the panel
+    ZhiyuTraceRing *fTrace = &gDisplayTraceIdle;   // gDisplayTrace for the panel
     uint64_t fLastFrameTime, fSecondStart, fSecondFrames, fPeakFps;
     uint64_t fCopyRequestTime, fWakeMaxNs, fWakeLate, fVBLDue, fVBLLateMaxNs, fVBLLate;
     // The kernel mappings of the last surfaces copied (WindowServer swaps a few framebuffers in turn). Since 2026-11-12 a surface's
@@ -574,7 +574,7 @@ private:
     uint64_t fUnfinishedTotal = 0;
     // The display power for other drivers (docs/policy.md 5.6): every power change call publishes "sm8750-display-power" (boolean),
     // and a change of it is messaged to the interested clients (kIOMessageServicePropertyChange, the property's name), always.
-    // The backlight callout (boot-arg erhai-backlight=2 only; without it nothing more runs): each call is then also handed to
+    // The backlight callout (boot-arg zhiyu-backlight=2 only; without it nothing more runs): each call is then also handed to
     // the board's backlight service (ZhiyuBacklightClient.h), found by name.
     bool fBacklightCallout;
     IOService *fBacklight;            // retained once found
@@ -616,7 +616,7 @@ private:
     void publishDisplayPower(bool on);
     void backlightCallout(bool on);
     void setPanelPower(bool on, uintptr_t system, uintptr_t api);
-    void swapBrightness(const uint8_t *rec);   // 2026-11-21: the swap's nits to ErhaiBacklight
+    void swapBrightness(const uint8_t *rec);   // 2026-11-21: the swap's nits to ZhiyuBacklight
     int32_t fSwapNitsLast = -1;
     uint32_t fSwapNitsSent = 0;
     // Zero-copy flips (boot-arg native-gop-display-flip=1, with Sm8750Dpu's sm8750-dpu=2 sm8750-dpu-flip=4; docs/drivers/dpu.md §4.1;
@@ -903,7 +903,7 @@ bool NativeGopDisplay::startPanel(IOService *provider)
     fCopyThreadsSysctl = true;
     fTrace = &gDisplayTrace;
     if (!gDisplayTraceRegistered) {
-        erhaiTraceRegister(gDisplayTraceOids, "erhai_trace_display_on", "erhai_trace_display", displayTraceControl, displayTraceRead);
+        zhiyuTraceRegister(gDisplayTraceOids, "zhiyu_trace_display_on", "zhiyu_trace_display", displayTraceControl, displayTraceRead);
         gDisplayTraceRegistered = true;
     }
     unsigned copyAB = 0;
@@ -930,7 +930,7 @@ bool NativeGopDisplay::startPanel(IOService *provider)
     fVblDarkStop = vbl != 0;
     fVblIdleStop = vbl >= 2;
     unsigned backlight = 0;
-    PE_parse_boot_argn("erhai-backlight", &backlight, sizeof(backlight));
+    PE_parse_boot_argn("zhiyu-backlight", &backlight, sizeof(backlight));
     fBacklightCallout = backlight >= 2;
     PE_parse_boot_argn("sm8750-dpu-pcc", &fDpuPcc, sizeof(fDpuPcc));
     unsigned colorLog = 0;
@@ -1790,7 +1790,7 @@ void NativeGopDisplay::vsyncIrqCallback(void *context, uint64_t tsAbs, uint64_t 
     __atomic_store_n(&self->fVsyncPrevAbs, prev, __ATOMIC_RELEASE);
     __atomic_store_n(&self->fVsyncAbs, tsAbs, __ATOMIC_RELEASE);
     __atomic_store_n(&self->fVsyncSeq, seq, __ATOMIC_RELEASE);
-    ERHAI_TRACE(self->fTrace, kErhaiTraceVsync, static_cast<uint32_t>(seq), deltaUs, 3u);
+    ZHIYU_TRACE(self->fTrace, kZhiyuTraceVsync, static_cast<uint32_t>(seq), deltaUs, 3u);
     if (self->fVsyncEvent)
         self->fVsyncEvent->interruptOccurred(nullptr, nullptr, 0);
 }
@@ -1912,7 +1912,7 @@ IOReturn NativeGopDisplay::swap_wait(IOMobileFramebufferUserClient *client, unsi
                          __atomic_load_n(&at<uint32_t>(this, kHardwarePowered), __ATOMIC_ACQUIRE) == 0;
     if (!waitLock || offline || gopswap::isPowerWaitOption(options)) {
         const IOReturn familyResult = IOMobileFramebufferLegacy::swap_wait(client, swapID, options, timeout);
-        ERHAI_TRACE(fTrace, kErhaiTraceSwapWait, swapID, goprefresh::packSwapWaitB(familyResult, familyResult),
+        ZHIYU_TRACE(fTrace, kZhiyuTraceSwapWait, swapID, goprefresh::packSwapWaitB(familyResult, familyResult),
                     goprefresh::packSwapWaitC(__atomic_load_n(&at<uint32_t>(this, kLastCompletedSwap), __ATOMIC_ACQUIRE), options));
         return familyResult;
     }
@@ -1991,7 +1991,7 @@ IOReturn NativeGopDisplay::swap_wait(IOMobileFramebufferUserClient *client, unsi
         return IOMobileFramebufferLegacy::swap_wait(client, swapID, options, timeout);
 
     const uint32_t lastDone = __atomic_load_n(&at<uint32_t>(this, kLastCompletedSwap), __ATOMIC_ACQUIRE);
-    ERHAI_TRACE(fTrace, kErhaiTraceSwapWait, swapID, goprefresh::packSwapWaitB(result, result),
+    ZHIYU_TRACE(fTrace, kZhiyuTraceSwapWait, swapID, goprefresh::packSwapWaitB(result, result),
                 goprefresh::packSwapWaitC(lastDone, options));
     if (unexpectedFailure && (++fWaitFailures <= 20 || fWaitFailures % 1000 == 0))
         GOPLOG("swap_wait(%u, 0x%x, %u) = 0x%x (%llu failures): last %u power %u/%u powered %u started 0x%x current %p queue %p\n",
@@ -2005,7 +2005,7 @@ IOReturn NativeGopDisplay::swap_wait(IOMobileFramebufferUserClient *client, unsi
 IOReturn NativeGopDisplay::swap_start(unsigned int *swapID, IOUserClient *client)
 {
     const IOReturn result = IOMobileFramebufferLegacy::swap_start(swapID, client);
-    ERHAI_TRACE(fTrace, kErhaiTraceSwapStart, swapID ? *swapID : 0u, static_cast<uint32_t>(result),
+    ZHIYU_TRACE(fTrace, kZhiyuTraceSwapStart, swapID ? *swapID : 0u, static_cast<uint32_t>(result),
                 at<uint32_t>(this, kLastCompletedSwap));
     return result;
 }
@@ -2018,7 +2018,7 @@ IOReturn NativeGopDisplay::swap_submit(IOMFBSwapRec *rec, IOUserClient *client, 
     if (rec) {
         memcpy(&recSwapID, reinterpret_cast<const uint8_t *>(rec) + kRecSwapID, sizeof(recSwapID));
         fSubmitTime[recSwapID % 16] = mach_absolute_time();
-        erhaiTrace(fTrace, kErhaiTraceSwapSubmit, recSwapID);
+        zhiyuTrace(fTrace, kZhiyuTraceSwapSubmit, recSwapID);
     }
     uint32_t prevSubmitted = 0;
     bool prevHadSubmitted = false;
@@ -2130,7 +2130,7 @@ IOService *NativeGopDisplay::dpuService(bool now)
     return dpu;
 }
 
-// Every call: "sm8750-display-power" (Sm8750Policy, ErhaiBacklight, ErhaiKeyboard read it), and on a change of it a property-change
+// Every call: "sm8750-display-power" (Sm8750Policy, ZhiyuBacklight, ZhiyuKeyboard read it), and on a change of it a property-change
 // message to the interested clients. Their handlers run here, inside the framebuffer's gated power change: they only record it.
 void NativeGopDisplay::publishDisplayPower(bool on)
 {
@@ -2142,7 +2142,7 @@ void NativeGopDisplay::publishDisplayPower(bool on)
     messageClients(kIOMessageServicePropertyChange, const_cast<char *>("sm8750-display-power"));
 }
 
-// The double as signed 16.16 with integer operations only (kernel code; the same as ErhaiBacklight's nitsFixedFromDouble, whose
+// The double as signed 16.16 with integer operations only (kernel code; the same as ZhiyuBacklight's nitsFixedFromDouble, whose
 // host test covers it): 0 for a negative, zero, NaN or infinite value, saturated at INT32_MAX.
 static inline int32_t swapNitsFixed(uint64_t bits)
 {
@@ -2157,7 +2157,7 @@ static inline int32_t swapNitsFixed(uint64_t bits)
 }
 
 // 2026-11-21: a swap that carries WindowServer's brightness (CoreBrightness's slider, keys and ramps) hands the nits, as 16.16,
-// to ErhaiBacklight, which clamps, tells the user's moves from the ramps and applies them (BRIGHTNESS-SLIDER.md).
+// to ZhiyuBacklight, which clamps, tells the user's moves from the ramps and applies them (BRIGHTNESS-SLIDER.md).
 void NativeGopDisplay::swapBrightness(const uint8_t *rec)
 {
     if (!kRecBrightnessKnown || !(rec[kRecBrightnessSet] & 1))
@@ -2184,14 +2184,14 @@ void NativeGopDisplay::swapBrightness(const uint8_t *rec)
                                                         nullptr, nullptr, nullptr);
     if (r == kIOReturnSuccess) {
         fSwapNitsLast = fixed;
-        setProperty("erhai-swap-brightness-nits-16.16", uint64_t(uint32_t(fixed)), 32);
-        setProperty("erhai-swap-brightness-count", uint64_t(++fSwapNitsSent), 32);
+        setProperty("zhiyu-swap-brightness-nits-16.16", uint64_t(uint32_t(fixed)), 32);
+        setProperty("zhiyu-swap-brightness-count", uint64_t(++fSwapNitsSent), 32);
     }
     if (r == kIOReturnSuccess && (fSwapNitsSent <= 8 || fSwapNitsSent % 64 == 0))
-        GOPLOG("Sm8750SwapBrightnessV1 swap brightness 16.16 %d to ErhaiBacklight: %#x (%u sent)\n", fixed, r, fSwapNitsSent);
+        GOPLOG("Sm8750SwapBrightnessV1 swap brightness 16.16 %d to ZhiyuBacklight: %#x (%u sent)\n", fixed, r, fSwapNitsSent);
 }
 
-// erhai-backlight=2: every call, with both power states as they are (ErhaiBacklight logs their raw values, so an intermediate state
+// zhiyu-backlight=2: every call, with both power states as they are (ZhiyuBacklight logs their raw values, so an intermediate state
 // WindowServer might use for dimming shows up), only records a request there: nothing waits for the backlight's I2C.
 void NativeGopDisplay::backlightCallout(bool on)
 {
@@ -2201,7 +2201,7 @@ void NativeGopDisplay::backlightCallout(bool on)
         if (match)
             match->release();
         if (!backlight) {
-            GOPLOG("display %s: no ErhaiBacklight service yet (it reads sm8750-display-power when it starts)\n",
+            GOPLOG("display %s: no ZhiyuBacklight service yet (it reads sm8750-display-power when it starts)\n",
                   on ? "on" : "off");
             return;
         }
@@ -2237,9 +2237,9 @@ void NativeGopDisplay::setPanelPower(bool on, uintptr_t system, uintptr_t api)
     if (fPanelBacklightOnly)
         return;   // the display gate has already queued the backlight blank
     IOService *dpu = dpuService(true);
-    IOService *backlight = erhaibacklight::service();
+    IOService *backlight = zhiyubacklight::service();
     if (!dpu || !backlight || !fBacklightCallout || backlight->callPlatformFunction(
-            erhaibacklight::kFunctionDisplay, false, nullptr, reinterpret_cast<void *>(system), reinterpret_cast<void *>(api),
+            zhiyubacklight::kFunctionDisplay, false, nullptr, reinterpret_cast<void *>(system), reinterpret_cast<void *>(api),
             this) != kIOReturnSuccess) {
         GOPLOG("panel sleep refused: DPU service or confirmed backlight blank unavailable\n");
         return;
@@ -2341,7 +2341,7 @@ void NativeGopDisplay::program_hardware_gated()
     Job job = fPipe.swapJob(layers, fFlipMode, &change);
     if (fRefreshPolicy == gopcompose::kRefreshOff)
         fPipe.refreshLeft = 0;
-    erhaiTrace(fTrace, kErhaiTraceSwapProgram, swapID, 0, uint32_t(job.content));
+    zhiyuTrace(fTrace, kZhiyuTraceSwapProgram, swapID, 0, uint32_t(job.content));
     for (const void *surface : change.taken)   // the layers' own references
         if (surface)
             reinterpret_cast<const OSObject *>(surface)->retain();
@@ -2708,7 +2708,7 @@ void NativeGopDisplay::runJob(const Job &job, bool finished, bool covered, uint3
                 GOPLOG("the GPU did not finish %s (fence %u): not copied, the previous frame stays; retried at the next ticks "
                        "(%u so far)\n", job.kind == Job::kFull ? "a frame" : "the frame under a cursor move", fence, undrawn);
         }
-        erhaiTrace(fTrace, kErhaiTraceUnfinished, uint32_t(job.content), fence,
+        zhiyuTrace(fTrace, kZhiyuTraceUnfinished, uint32_t(job.content), fence,
                    (job.refresh ? 1u : 0u) | (bootBack ? 2u : 0u) | (preserved ? 4u : 0u) |
                    (uint32_t(fUnfinishedTotal) << 8));
         __atomic_store_n(&fUnfinished, true, __ATOMIC_RELEASE);
@@ -2743,11 +2743,11 @@ void NativeGopDisplay::runJob(const Job &job, bool finished, bool covered, uint3
     Sm8750DpuFlipRequest request{};
     bool copied = false, latched = false;
     if (plan.tryFlip) {
-        erhaiTrace(fTrace, kErhaiTraceFlipRequest, uint32_t(job.content));
+        zhiyuTrace(fTrace, kZhiyuTraceFlipRequest, uint32_t(job.content));
         const bool flipOk = dpuFlip(plan.cursorOnlyFlip ? nullptr : base, &request, frameCovered,
                                     (!plan.cursorOnlyFlip && scaled) ? &geometry : nullptr,
                                     plan.cursorOnlyFlip, cursor, &o, &onPanel);
-        erhaiTrace(fTrace, kErhaiTraceFlipDone, uint32_t(job.content), request.result | (request.latched ? 1u << 16 : 0u),
+        zhiyuTrace(fTrace, kZhiyuTraceFlipDone, uint32_t(job.content), request.result | (request.latched ? 1u << 16 : 0u),
                    request.latchUs);
         if (flipOk) {
             *flipped = true;
@@ -2827,7 +2827,7 @@ void NativeGopDisplay::countShown(const Job &job, bool latched, uint64_t latchAb
         latchAbs = hwVsyncAbs ? hwVsyncAbs : mach_absolute_time();
     }
     __atomic_store_n(&fLastLatchAbs, latchAbs, __ATOMIC_RELEASE);
-    erhaiTrace(fTrace, kErhaiTraceShown, uint32_t(job.content),
+    zhiyuTrace(fTrace, kZhiyuTraceShown, uint32_t(job.content),
                (latched ? 1u : 0u) | (job.kind == Job::kFull ? 2u : 0u) | (job.overlayChanged ? 4u : 0u),
                static_cast<uint32_t>(__atomic_load_n(&fCalibratedPeriodAbs, __ATOMIC_RELAXED)));
     if (latched) ++fPresentedFlips; else ++fPresentedCopies;
@@ -2965,7 +2965,7 @@ void NativeGopDisplay::copyLoop()
         uint32_t fence = 0;
         const IOReturn gpu = waitGpu(job, &fence);
         const bool finished = gpu != kIOReturnTimeout, covered = gpu == kIOReturnSuccess;
-        erhaiTrace(fTrace, kErhaiTraceFenceDone, uint32_t(job.content), fence,
+        zhiyuTrace(fTrace, kZhiyuTraceFenceDone, uint32_t(job.content), fence,
                    (finished ? 1u : 0u) | (covered ? 2u : 0u) | (fence ? 4u : 0u) | (job.refresh ? 8u : 0u));
         bool flipped = false;
         if (fShotEnabled)

@@ -193,7 +193,7 @@ void note(const char *fmt, ...)
 {
   va_list ap;
   va_start(ap, fmt);
-  erhai_log::vlogf("Sm8750Sensors: ", fmt, ap);
+  zhiyu_log::vlogf("Sm8750Sensors: ", fmt, ap);
   va_end(ap);
 }
 
@@ -798,8 +798,8 @@ void ssClosePort(void *, int stream)
 }
 
 // The services whose properties are the streams' conditions, followed by publish notifications:
-// NativeGopDisplay through Sm8750DisplayFollow.h (sm8750-display-power), ErhaiKeyboard through gIOFirstPublishNotification
-// (CoverConnected, notified via erhai-keyboard-attached) and an interest notification registered on publication.
+// NativeGopDisplay through Sm8750DisplayFollow.h (sm8750-display-power), ZhiyuKeyboard through gIOFirstPublishNotification
+// (CoverConnected, notified via zhiyu-keyboard-attached) and an interest notification registered on publication.
 sm8750sensors::ConditionWatch gWatch;
 
 void conditionWake(void *)
@@ -819,7 +819,7 @@ void startConditionWatches()
     note("streams: failed to watch NativeGopDisplay");
   }
   if (!gWatch.startKeyboard(conditionWake, conditionFound, nullptr)) {
-    note("streams: failed to watch ErhaiKeyboard");
+    note("streams: failed to watch ZhiyuKeyboard");
   }
 }
 
@@ -840,7 +840,7 @@ SsConditions readConditions()
 {
   SsConditions c;
   c.display = gWatch.displayState();   // unknown (not yet published) counts as on
-  c.lid = -1;   // ErhaiKeyboard reports attachment; display power gates the light stream.
+  c.lid = -1;   // ZhiyuKeyboard reports attachment; display power gates the light stream.
   c.attached = property(gWatch.keyboard(), "CoverConnected", 0) == 1;
   if (!gArgs.als) {
     c.light_consumer = 0;
@@ -1029,7 +1029,7 @@ bool Sm8750Sensors::start(IOService *provider)
   if (!IOService::start(provider)) return false;
   note("start: sm8750-sensors=%u delay=%u settle=%u bank=%u smmu=%u rpc-pa=%#llx nopack=%u channel=%u log=%u", gArgs.level,
        gArgs.delay, gArgs.settle, gArgs.bank, gArgs.smmu, (unsigned long long)gArgs.rpcPa, gArgs.nopack, gArgs.channel, gArgs.log);
-  note("a client of ErhaiAdsp's DSP (Sm8750AdspContract.h): it never starts, stops or restarts the DSP");
+  note("a client of ZhiyuAdsp's DSP (Sm8750AdspContract.h): it never starts, stops or restarts the DSP");
   if (gArgs.level >= 2)
     note("file service: rpc-frame=%u (%s) ladder=%u deadline=%u s: a session that is not listening by then is released", gArgs.rpcFrame,
          ssr_frame_name(gArgs.rpcFrame), gArgs.rpcLadder, gArgs.rpcDeadline);
@@ -1063,7 +1063,7 @@ bool Sm8750Sensors::start(IOService *provider)
   if (gArgs.channel || gArgs.level >= 2) {
     static const Sm8750AdspClient client = {channelState, channelReceive};
     gChannel = sm8750_adsp_channel(PS_GLINK_CHANNEL, 512, 16, 0 /* the DSP opens it */, &client, this);
-    note("channel %s: %s", PS_GLINK_CHANNEL, gChannel ? "registered (the DSP's open is answered by ErhaiAdsp)" : "NOT registered (taken or no slot)");
+    note("channel %s: %s", PS_GLINK_CHANNEL, gChannel ? "registered (the DSP's open is answered by ZhiyuAdsp)" : "NOT registered (taken or no slot)");
   }
   gPort = sm8750_qrtr_open(PS_QMI_SNS, SM8750_QRTR_ANY, &kSnsClient, const_cast<uint32_t *>(&kSources[0]));
   note("QRTR port for service %#x: %d", PS_QMI_SNS, gPort);

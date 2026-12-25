@@ -9,7 +9,7 @@
 #include <string.h>
 #include "ChargeModel.h"
 
-namespace erhaipower {
+namespace zhiyupower {
 constexpr uint32_t smcFourCC(char a, char b, char c, char d) {
     return (uint32_t(uint8_t(a)) << 24) | (uint32_t(uint8_t(b)) << 16) |
            (uint32_t(uint8_t(c)) << 8) | uint32_t(uint8_t(d));

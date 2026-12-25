@@ -2,7 +2,7 @@
 /* Copyright (c) 2026, Leo Zhang. All rights reserved. */
 /* Piano's sensor facts and the macOS-side policies over the hub's samples (docs/drivers/sensors.md sections 2 and 5): which data types
  * and DSP resources, the accelerometer's axes in the panel's frame, and the display rotation with the keyboard cover's lock.
- * Portable C, integer only (kernel code builds with -mgeneral-regs-only), no C library; host-tested (tests/erhai_board.c).
+ * Portable C, integer only (kernel code builds with -mgeneral-regs-only), no C library; host-tested (tests/zhiyu_board.c).
  * The kext and the rotation agent use the same functions. */
 #ifndef SENSORS_POLICY_H
 #define SENSORS_POLICY_H
@@ -17,7 +17,7 @@ extern "C" {
 #define PS_GLINK_CHANNEL "fastrpcglink-apps-dsp"   /* sm8750.dtsi fastrpc node; the DSP opens it natively (run 2026-11-11) */
 #define PS_QMI_SNS 0x190u                           /* the sensor client service (SSC/QSH), QMI over QRTR */
 #define PS_PD_SENSORS 2u                            /* Linux fastrpc.c SENSORS_PD; FASTRPC_IOCTL_INIT_ATTACH_SNS */
-#include "ErhaiSensorsBoard.h"
+#include "ZhiyuSensorsBoard.h"
 #define PS_TYPE_ACCEL "accel"
 #define PS_TYPE_GYRO "gyro"
 #define PS_TYPE_MAG "mag"

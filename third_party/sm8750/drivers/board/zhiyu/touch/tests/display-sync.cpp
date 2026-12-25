@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Host unit tests for TouchDisplaySync.h + sm8750display::Follow:
 // verifies late NativeGopDisplay publication, invalid UUID rejection, and synchronized
-// displayUUID updates on both ErhaiTouchScreenHID and its child IOHIDEventService.
+// displayUUID updates on both ZhiyuTouchScreenHID and its child IOHIDEventService.
 #include <Sm8750DisplayFollow.h>
 #include "TouchDisplaySync.h"
 #include <assert.h>
@@ -24,7 +24,7 @@ struct TouchHarness {
     IOLock *lock = nullptr;
     IOService *screen = nullptr;
     IOService *eventService = nullptr;
-    erhaitouch::DisplayUuidLatch latch{};
+    zhiyutouch::DisplayUuidLatch latch{};
     sm8750display::Follow follow{};
     int kicks = 0;
     int screenUpdates = 0;
@@ -45,14 +45,14 @@ struct TouchHarness {
         char uuid[40]{};
         if (!latch.takePending(lock, uuid, sizeof(uuid))) return;
         if (!screen) {
-            screen = new IOService("ErhaiTouchScreenHID");
+            screen = new IOService("ZhiyuTouchScreenHID");
             screen->setProperty("displayUUID", uuid);
             eventService = new IOService("IOHIDEventDriver");
             eventService->setProperty("displayUUID", uuid);
             uuidOnService = 1;
             return;
         }
-        const int st = erhaitouch::updateScreenDisplayUuid(screen, eventService, uuid);
+        const int st = zhiyutouch::updateScreenDisplayUuid(screen, eventService, uuid);
         if (st >= 0) uuidOnService = st;
         ++screenUpdates;
     }
@@ -122,7 +122,7 @@ testPanelReplacementUpdatesScreenAndEventService()
     assert(readPropString(th.screen, "displayUUID") == "00000000-0000-0000-0000-000000000001");
     assert(readPropString(th.eventService, "displayUUID") == "00000000-0000-0000-0000-000000000001");
 
-    // Marked panel replaces unmarked with panel UUID -> BOTH ErhaiTouchScreenHID and child IOHIDEventService update.
+    // Marked panel replaces unmarked with panel UUID -> BOTH ZhiyuTouchScreenHID and child IOHIDEventService update.
     auto *panel = new IOService("NativeGopDisplay");
     panel->setProp(sm8750display::kMessagesKey, new OSBoolean(true));
     panel->setProperty("IOMFBUUID", "4E474F50-4449-5350-0000-000000008750");

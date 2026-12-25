@@ -2,7 +2,7 @@
 #pragma once
 #include "../audio/Hardware.h"
 
-namespace erhai {
+namespace zhiyu {
 struct SoundWire {
     Mmio master;
     unsigned slave, writeDepth, readId, writeId, version, lastRegister, lastIrq;

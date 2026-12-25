@@ -8,7 +8,7 @@
 //                  of the PMU's and the PHY's supplies (the AOP command database, memory). Nothing is written: every MMIO access of
 //                  this level is a load (WifiSurvey.h has no store at all); the endpoint's configuration space is never read.
 //   sm8750-wifi-spmi=1  adds the supplies' PMIC regulators and the BT_EN / sleep clock pins over the SPMI arbiter's observer channel:
-//                  the only stores are the observer channel's read commands (as Sm8750Power's and ErhaiButtons's read-only levels),
+//                  the only stores are the observer channel's read commands (as Sm8750Power's and ZhiyuButtons's read-only levels),
 //                  never a PMIC register. Off by default, so sm8750-wifi=1 alone stores nothing at all.
 //   sm8750-wifi=2   power: the six PMU rails by RPMh (mode NPM, the voltage piano's DT asks for, enable) with the PMIC read back
 //                  before and after, PERST# low, CLKREQ# to its PCIe function, WLAN_EN low 150 ms then high, the PMU's 50 ms,
@@ -101,8 +101,8 @@ using sm8750smmu::planSmmuStream;
 #include "WifiFirmware.h"
 #include <IOKit/IOUserClient.h>
 #include <libkern/c++/OSDictionary.h>
-IOReturn erhai_wifi_accept_firmware(OSData *&, OSDictionary *, uint64_t, bool *);
-void erhai_wifi_release_firmware();
+IOReturn zhiyu_wifi_accept_firmware(OSData *&, OSDictionary *, uint64_t, bool *);
+void zhiyu_wifi_release_firmware();
 #include "WifiLink.h"
 #include "WifiMhi.h"
 #include "WifiNet.h"
@@ -426,7 +426,7 @@ void note(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void note(const char *fmt, ...)
 {
   stackMark();
-  char line[erhai_log::kFormatBufSize];
+  char line[zhiyu_log::kFormatBufSize];
   va_list ap;
   va_start(ap, fmt);
   const int n = vsnprintf(line, sizeof line, fmt, ap);
@@ -437,7 +437,7 @@ void note(const char *fmt, ...)
     const size_t used = strlen(line);
     if (used + 1 < sizeof line)
       snprintf(line + used, sizeof line - used, " [+%llu ms, printed at once]", (unsigned long long)(nowMs() - gDeferSince));
-    erhai_log::logLine("Sm8750Wifi: ", line);
+    zhiyu_log::logLine("Sm8750Wifi: ", line);
     return;
   }
   if (gDeferBuf && current_thread() == gDeferThread) {
@@ -454,7 +454,7 @@ void note(const char *fmt, ...)
     }
     return;
   }
-  erhai_log::logLine("Sm8750Wifi: ", line);
+  zhiyu_log::logLine("Sm8750Wifi: ", line);
 }
 
 // Prints held lines from `buffer` that nobody has printed yet, each claimed first; returns how many this call printed.
@@ -466,7 +466,7 @@ unsigned deferPrintHeld(const char *buffer)
     const unsigned count = __atomic_load_n(&gDeferCount, __ATOMIC_ACQUIRE);
     if (at >= count) return printed;
     if (!__atomic_compare_exchange_n(&gDeferPrinted, &at, at + 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) continue;
-    erhai_log::logLine("Sm8750Wifi: ", buffer + (at % kDeferLines) * kDeferBytes);
+    zhiyu_log::logLine("Sm8750Wifi: ", buffer + (at % kDeferLines) * kDeferBytes);
     ++printed;
   }
 }
@@ -809,7 +809,7 @@ void reportCmdDb()
     note("cmd-db: no memory for its copy");
     return;
   }
-  // memory, not MMIO: one mapping of the whole region (ErhaiKeyboard's way), copied out word by word and released
+  // memory, not MMIO: one mapping of the whole region (ZhiyuKeyboard's way), copied out word by word and released
   IODeviceMemory *m = IODeviceMemory::withRange(kCmdDb, kCmdDbBytes);
   IOMemoryMap *map = m ? m->map(kIOMapAnywhere | kIOMapInhibitCache) : nullptr;
   if (m) m->release();
@@ -1066,7 +1066,7 @@ void hwStep(void *, int step, const char *what)
 // ---- Sm8750Gpu's lock words (package/Sm8750Gpu/adreno830/platform/sm8750/Sm8750Rpmh.h and Sm8750GpuPower.c): one 32-bit word
 // each, 0 = free, else the holder's tag. Sm8750Gpu is listed before Sm8750Wifi in configs/k27-native-kexts.txt and is named as a
 // library in Sm8750Wifi.json, so the KC linker (no weak imports) resolves both to A830's single copy, the way Sm8750Power,
-// ErhaiKeyboard (DRV-2) and ErhaiTouch (the GCC vote words) do.
+// ZhiyuKeyboard (DRV-2) and ZhiyuTouch (the GCC vote words) do.
 extern "C" {
 extern volatile uint32_t sm8750_gcc_vote_owner;
 extern volatile uint32_t sm8750_rpmh_drv2_owner;
@@ -1098,7 +1098,7 @@ void lockRelease(volatile uint32_t *word)
   __atomic_compare_exchange_n(word, &expected, 0u, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
 }
 
-// The GCC vote words and the collapse word are read-modify-written under A830's lock word (ErhaiTouch's protocol: 10 us steps, at
+// The GCC vote words and the collapse word are read-modify-written under A830's lock word (ZhiyuTouch's protocol: 10 us steps, at
 // most 50 ms; a holder that keeps it longer than that is reported and the update goes ahead, as the bits are only ever set).
 int hwVoteLock(void *, int take)
 {
@@ -1117,7 +1117,7 @@ int hwVoteLock(void *, int take)
 }
 
 // ---- one RPMh transaction on apps DRV-2, under the DRV-2 lock (the protocol of Sm8750Gpu's Sm8750Rpmh.h, as Sm8750Power and
-// ErhaiKeyboard run it): an idle ACTIVE TCS, its commands, the trigger, completion polled for at most 100 ms, the TCS reclaimed.
+// ZhiyuKeyboard run it): an idle ACTIVE TCS, its commands, the trigger, completion polled for at most 100 ms, the TCS reclaimed.
 // A TCS that did not complete is left alone and never used again.
 // Nothing under the lock sleeps or logs (P17, wifi-l5ib 2026-11-12: one of our rail transactions, which slept 1 ms per poll and
 // printed its line before letting the lock go, spanned Sm8750Gpu's whole 2 s wait for it, and the GPU's bring-up failed with
@@ -7873,7 +7873,7 @@ static void haltWatchReport(unsigned atS)
     }
     it->release();
   }
-  erhai_log::logf("Sm8750Wifi: ",
+  zhiyu_log::logf("Sm8750Wifi: ",
                   "halt watch +%u s: the halt has not ended; %u service(s) with the shutdown not acknowledged%s%s", atS,
                   nPending, nPending ? ": " : "", pending);
   if (IORegistryIterator *it = IORegistryIterator::iterateOver(gIOPowerPlane, kIORegistryIterateRecursively)) {
@@ -7906,7 +7906,7 @@ static void haltWatchReport(unsigned atS)
     }
     it->release();
   }
-  erhai_log::logf("Sm8750Wifi: ",
+  zhiyu_log::logf("Sm8750Wifi: ",
                   "halt watch +%u s: %u of %u power-plane service(s) with a power change in progress%s%s", atS, nChanging,
                   nPower, nChanging ? ": " : "", changing);
 }
@@ -8049,7 +8049,7 @@ IOReturn Sm8750Wifi::setProperties(OSObject *properties)
   if (!offset) return kIOReturnBadArgument;
   IOLockLock(firmwareLock);
   bool complete = false;
-  IOReturn status = erhai_wifi_accept_firmware(firmwareUpload, OSDynamicCast(OSDictionary, dict->getObject("WifiFirmware")),
+  IOReturn status = zhiyu_wifi_accept_firmware(firmwareUpload, OSDynamicCast(OSDictionary, dict->getObject("WifiFirmware")),
                                               offset->unsigned64BitValue(), &complete);
   if (status == kIOReturnSuccess && complete) {
     thread_t worker = nullptr;
@@ -8057,7 +8057,7 @@ IOReturn Sm8750Wifi::setProperties(OSObject *properties)
     __atomic_store_n(&hardwareWorkerStarted, true, __ATOMIC_RELEASE);
     if (kernel_thread_start(&Sm8750Wifi::thread, this, &worker) != KERN_SUCCESS) {
       __atomic_store_n(&hardwareWorkerStarted, false, __ATOMIC_RELEASE);
-      erhai_wifi_release_firmware();
+      zhiyu_wifi_release_firmware();
       release();
       status = kIOReturnNoResources;
     } else {

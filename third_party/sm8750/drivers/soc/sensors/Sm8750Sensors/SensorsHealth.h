@@ -3,7 +3,7 @@
 /* Sm8750Power's health report (Sm8750AdspContract.h, charging.md §9) as the guard's observation (SensorsGuard.h). The strike rules read
  * it exactly so: a fatal bit now or any fatal report since the start, a crash reason, the charger domain not up or in a new generation,
  * a new link generation, the DSP not up after we started. A report of another contract version than the one
- * built against counts as a fatal sign (the fields may mean something else). Header only, plain C; host-tested (tests/erhai_board.c). */
+ * built against counts as a fatal sign (the fields may mean something else). Header only, plain C; host-tested (tests/zhiyu_board.c). */
 #ifndef SENSORS_HEALTH_H
 #define SENSORS_HEALTH_H
 #include <Sm8750AdspContract.h>

@@ -34,7 +34,7 @@
 #include "UsbHandoff.h"           // Sm8750Dwc3's side of the hand-off
 #include "XhciHost.h"
 #include <Sm8750PowerContract.h>
-#include <Sm8750UsbcContract.h>   // ErhaiPower's connector status
+#include <Sm8750UsbcContract.h>   // ZhiyuPower's connector status
 #include <Sm8750UsbcPort.h>
 #include <Sm8750AdspContract.h>   // and the DSP's port notifications
 
@@ -57,7 +57,7 @@ void note(const char *fmt, ...)
 {
   va_list ap;
   va_start(ap, fmt);
-  erhai_log::vlogf("Sm8750UsbHost: ", fmt, ap);
+  zhiyu_log::vlogf("Sm8750UsbHost: ", fmt, ap);
   va_end(ap);
 }
 
@@ -480,10 +480,10 @@ struct TraceStore {
   bool panicking = false;   // set by the panic action: from then on a write never waits on the SPMI lock past 2 ms
   void operator()(unsigned off, uint8_t v) const
   {
-    if (!erhaiusb::traceSdamOffset) return;   // the board has no bytes for it
-    const uint8_t reg = uint8_t(erhaiusb::traceSdamOffset + off);
-    if (__atomic_load_n(&panicking, __ATOMIC_ACQUIRE)) (void)sm8750_sdam_write8_now(erhaiusb::traceSdamPpid, reg, v);
-    else (void)sm8750_sdam_write8(erhaiusb::traceSdamPpid, reg, v);
+    if (!zhiyuusb::traceSdamOffset) return;   // the board has no bytes for it
+    const uint8_t reg = uint8_t(zhiyuusb::traceSdamOffset + off);
+    if (__atomic_load_n(&panicking, __ATOMIC_ACQUIRE)) (void)sm8750_sdam_write8_now(zhiyuusb::traceSdamPpid, reg, v);
+    else (void)sm8750_sdam_write8(zhiyuusb::traceSdamPpid, reg, v);
   }
 };
 trace::Writer<TraceStore> gTrace;
@@ -545,8 +545,8 @@ void ponRead(trace::Previous &p, uint8_t *pushed, unsigned capacity)
   const Arbiter a = spmiArbiter(gIo);
   int apid[kPonMaxBlocks] = {-1, -1};
   unsigned mapped = 0;
-  while (a.v7 && mapped < kPonMaxBlocks && mapped < sizeof erhaiusb::ponLogPpids / sizeof erhaiusb::ponLogPpids[0] &&
-         (apid[mapped] = spmiFindApid(gIo, a, erhaiusb::ponLogPpids[mapped]).apid) >= 0)
+  while (a.v7 && mapped < kPonMaxBlocks && mapped < sizeof zhiyuusb::ponLogPpids / sizeof zhiyuusb::ponLogPpids[0] &&
+         (apid[mapped] = spmiFindApid(gIo, a, zhiyuusb::ponLogPpids[mapped]).apid) >= 0)
     ++mapped;
   uint8_t header[3];
   if (!mapped || spmiReadStable(gIo, apid[0], kPonCount, header, sizeof header) != ReadResult::ok) return;
@@ -570,14 +570,14 @@ void traceBoot(IOService *self)
 {
   using namespace trace;
   Previous p;
-  bool read = erhaiusb::traceSdamOffset != 0;
+  bool read = zhiyuusb::traceSdamOffset != 0;
   for (unsigned i = 0; i < kBytes && read; ++i)
-    read = !sm8750_sdam_read8(erhaiusb::traceSdamPpid, uint8_t(erhaiusb::traceSdamOffset + i), &p.bytes[i]);
+    read = !sm8750_sdam_read8(zhiyuusb::traceSdamPpid, uint8_t(zhiyuusb::traceSdamOffset + i), &p.bytes[i]);
   uint8_t pushed[kPonReportBytes];
   ponRead(p, pushed, sizeof pushed);
   gPonPos = p.ponNow < 0 ? 0xff : uint8_t(p.ponNow);
   if (!read) {
-    note("trace: SDAM2 %#x..%#x does not read: no trace this boot", erhaiusb::traceSdamOffset, erhaiusb::traceSdamOffset + kBytes - 1);
+    note("trace: SDAM2 %#x..%#x does not read: no trace this boot", zhiyuusb::traceSdamOffset, zhiyuusb::traceSdamOffset + kBytes - 1);
     return;
   }
   char line[kLineMax + 1];
@@ -595,12 +595,12 @@ void traceBoot(IOService *self)
     self->setProperty("sm8750-usbhost-last-reset", text);
     self->setProperty("sm8750-usbhost-last-step", p.bytes[0], 8);
   }
-  for (unsigned i = 0; i < kBytes; ++i) (void)sm8750_sdam_write8(erhaiusb::traceSdamPpid, uint8_t(erhaiusb::traceSdamOffset + i), 0);
+  for (unsigned i = 0; i < kBytes; ++i) (void)sm8750_sdam_write8(zhiyuusb::traceSdamPpid, uint8_t(zhiyuusb::traceSdamOffset + i), 0);
   gTraceTick = thread_call_allocate(traceTick, nullptr);
 }
 
 // The driver on the nub, in the collection and loaded at boot. Whether its class is there: a missing one must not cost the gadget.
-constexpr const char *kControllerClass = "Sm8750XhciHost", *kControllerKext = "org.erhai.driver.Sm8750XhciHost";
+constexpr const char *kControllerClass = "Sm8750XhciHost", *kControllerKext = "org.zhiyu.driver.Sm8750XhciHost";
 bool controllerClassPresent()
 {
   const OSReturn loaded = OSKextLoadKextWithIdentifier(kControllerKext);
@@ -751,7 +751,7 @@ void portKick(bool stale)
 
 extern "C" bool sm8750_usbc_wake_attach(void (*wake)(void *), void *ctx);
 void usbcWake(void *) { portKick(false); }
-// ErhaiPower's port notifications (Sm8750AdspContract.h), on its DSP thread. An interrupt alone moves no switch.
+// ZhiyuPower's port notifications (Sm8750AdspContract.h), on its DSP thread. An interrupt alone moves no switch.
 bool portEvent(void *, const uint8_t *data, uint32_t length)
 {
   PortNotification n;
@@ -950,8 +950,8 @@ int usb3Orientation(const PortPins &pins)
 {
   const uint8_t lanes = pins.displayLanes();
   if (lanes) return lanes == 4 ? -1 : pins.now.orientation;
-  if (erhaiusb::orientationGpio < 0) return -1;
-  return int(load(sm8750hw::kTlmm + 0x1000ull * unsigned(erhaiusb::orientationGpio) + 4) & 1);
+  if (zhiyuusb::orientationGpio < 0) return -1;
+  return int(load(sm8750hw::kTlmm + 0x1000ull * unsigned(zhiyuusb::orientationGpio) + 4) & 1);
 }
 
 // What the port's facts say, in the log and the registry when it changed.
@@ -1011,7 +1011,7 @@ void portThread(IOService *self)
       sm8750_usbc_observation(&observed);
       const sm8750ucsi::ConnectorStatus read = sm8750ucsi::decodeStatus(observed.status, observed.status_bytes);
       const sm8750ucsi::ConnectorStatus *status = sm8750_usbc_observation_fresh(&observed, now) ? &read : nullptr;
-      const erhaipower::UsbcPort *usbc = erhaipower::UsbcPort::find();
+      const zhiyupower::UsbcPort *usbc = zhiyupower::UsbcPort::find();
       const uint32_t presence = usbc ? usbc->read() : 0;
       const PortSession::Step step = hostable ? session.step(status, usbc ? &presence : nullptr, now) : PortSession::Step::none;
       if (step == PortSession::Step::start) {

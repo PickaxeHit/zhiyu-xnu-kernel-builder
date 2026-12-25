@@ -8,7 +8,7 @@
 // (verified / inferred / needs-boot). Offsets are from the block's base; the absolute address is base + offset.
 #pragma once
 #include <stdint.h>
-#include "ErhaiVideoBoard.h"
+#include "ZhiyuVideoBoard.h"
 
 namespace sm8750video {
 

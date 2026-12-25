@@ -133,7 +133,7 @@ def generate_zhiyu_dpu_board_h(board_path: Path, out_h: Path) -> Path:
         "// SPDX-License-Identifier: BSD-2-Clause-Patent",
         "#pragma once",
         "#include <stdint.h>",
-        f'#define ERHAI_DPU_PANEL_NAME {json.dumps(panel["model"])}',
+        f'#define ZHIYU_DPU_PANEL_NAME {json.dumps(panel["model"])}',
         "#define SM8750_DPU_COMMAND_PANEL 0",
         "#define SM8750_DPU_EXTERNAL 0",
         "namespace sm8750dpu {",
@@ -294,12 +294,12 @@ def build_sm8750_dwc3(board: dict) -> Path:
     gen.mkdir(parents=True, exist_ok=True)
     tuning = board["usb"]["repeater"]["tuning"]
     write_text_if_changed(
-        gen / "ErhaiUsbRepeater.inc",
+        gen / "ZhiyuUsbRepeater.inc",
         "".join(f"{{0x{reg:02x}, 0x{val:02x}}},\n" for reg, val in tuning),
     )
     spec = json.loads((usb / "Sm8750Dwc3.json").read_text())
-    spec.setdefault("libraries", {})["org.erhai.driver.ARMPlatformStandIn"] = "1.0.0"
-    spec["libraries"]["org.erhai.driver.Sm8750Gpu"] = "1.0.0"
+    spec.setdefault("libraries", {})["org.zhiyu.driver.ARMPlatformStandIn"] = "1.0.0"
+    spec["libraries"]["org.zhiyu.driver.Sm8750Gpu"] = "1.0.0"
     usb_net_src = write_text_if_changed(
         gen / "Sm8750UsbNet.cpp",
         '#include <xnu_bsd_compat.h>\n' + (usb / "Sm8750Dwc3/Sm8750UsbNet.cpp").read_text(),
@@ -416,30 +416,24 @@ def build_zhiyu_buttons(board: dict) -> Path:
     inp = board["input"]
     inc = GEN_SRC / "buttons"
     write_text_if_changed(
-        inc / "ErhaiInputBoard.h",
+        inc / "ZhiyuInputBoard.h",
         "// SPDX-License-Identifier: BSD-2-Clause-Patent\n"
         "#pragma once\n"
-        f"#define ERHAI_INPUT_PON_PPID {inp['pon_ppid']:#x}u\n"
-        f"#define ERHAI_INPUT_PON_POWER_BIT {inp['pon_power_bit']:#x}u\n"
-        f"#define ERHAI_INPUT_PON_VOL_UP_BIT {inp['pon_vol_up_bit']:#x}u\n"
-        f"#define ERHAI_INPUT_PON_VOL_DOWN_BIT {inp['pon_vol_down_bit']:#x}u\n"
-        f"#define ERHAI_INPUT_GPIO_PPID {inp['gpio_ppid']:#x}u\n"
-        f"#define ERHAI_INPUT_GPIO_VOL_DOWN_BIT {inp['gpio_vol_down_bit']:#x}u\n"
-        f"#define ERHAI_INPUT_GPIO_VOL_UP_BIT {inp['gpio_vol_up_bit']:#x}u\n",
+        f"#define ZHIYU_INPUT_PON_PPID {inp['pon_ppid']:#x}u\n"
+        f"#define ZHIYU_INPUT_PON_POWER_BIT {inp['pon_power_bit']:#x}u\n"
+        f"#define ZHIYU_INPUT_PON_VOL_UP_BIT {inp['pon_vol_up_bit']:#x}u\n"
+        f"#define ZHIYU_INPUT_PON_VOL_DOWN_BIT {inp['pon_vol_down_bit']:#x}u\n"
+        f"#define ZHIYU_INPUT_GPIO_PPID {inp['gpio_ppid']:#x}u\n"
+        f"#define ZHIYU_INPUT_GPIO_VOL_DOWN_BIT {inp['gpio_vol_down_bit']:#x}u\n"
+        f"#define ZHIYU_INPUT_GPIO_VOL_UP_BIT {inp['gpio_vol_up_bit']:#x}u\n",
     )
     tree = DRIVERS / "board/zhiyu/input"
     src = (tree / "ZhiyuButtons/ZhiyuButtons.cpp").read_text()
-    src = (
-        src.replace("ErhaiButtonsHID", "ZhiyuButtonsHID")
-        .replace("ErhaiButtons", "ZhiyuButtons")
-        .replace('"erhai-buttons"', '"zhiyu-buttons"')
-    )
     gen_cpp = write_text_if_changed(inc / "ZhiyuButtons.cpp", src)
 
     spec = json.loads((tree / "ZhiyuButtons.json").read_text())
     spec["name"] = "ZhiyuButtons"
     spec["bundle"] = "org.zhiyu.driver.Buttons"
-    spec["personalities"]["ZhiyuButtons"] = spec["personalities"].pop("ErhaiButtons")
     spec["personalities"]["ZhiyuButtons"]["CFBundleIdentifier"] = "org.zhiyu.driver.Buttons"
     spec["personalities"]["ZhiyuButtons"]["IOClass"] = "ZhiyuButtons"
     spec["personalities"]["ZhiyuButtons"]["IOMatchCategory"] = "ZhiyuButtons"
@@ -448,7 +442,7 @@ def build_zhiyu_buttons(board: dict) -> Path:
         "ZhiyuButtons",
         [gen_cpp],
         includes=[inc, tree / "ZhiyuButtons"],
-        defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1", "ERHAI_INPUT_BOARD=1"],
+        defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1", "ZHIYU_INPUT_BOARD=1"],
         descriptor=spec,
         out_root=KEXT_OUT,
     )
@@ -485,11 +479,11 @@ def build_zhiyu_display_and_dpu(board_path: Path, board: dict, base_kc: Path) ->
     gen.mkdir(parents=True, exist_ok=True)
 
     # 1. Shared board-specific DPU header for Lenovo CSOT NT36526 (3504x2190, 0xfc800000, DSC 1.2)
-    generate_zhiyu_dpu_board_h(board_path, gen / "ErhaiDpuBoard.h")
+    generate_zhiyu_dpu_board_h(board_path, gen / "ZhiyuDpuBoard.h")
 
     # 1b. Copy all Sm8750Dpu headers into gen/ so patched headers shadow upstream cleanly
     for hdr in sorted(dpu_src_dir.glob("*.h")):
-        if hdr.name in ("ErhaiDpuBoard.h", "Sm8750DpuFlipClient.h"):
+        if hdr.name in ("ZhiyuDpuBoard.h", "Sm8750DpuFlipClient.h"):
             continue
         text = hdr.read_text()
         if hdr.name == "DpuColdLink.h":
@@ -569,7 +563,7 @@ def build_zhiyu_display_and_dpu(board_path: Path, board: dict, base_kc: Path) ->
     touch_client = (DRIVERS / "common/include/ZhiyuTouchClient.h").read_text()
     touch_client = replace_exact(
         touch_client,
-        'constexpr const char *kServiceClass = "ErhaiTouch";',
+        'constexpr const char *kServiceClass = "ZhiyuTouch";',
         'constexpr const char *kServiceClass = "ZhiyuTouchHID";',
         "ZhiyuTouchClient.h service class",
     )
@@ -612,12 +606,11 @@ def build_zhiyu_display_and_dpu(board_path: Path, board: dict, base_kc: Path) ->
     gop_cpp = replace_exact(
         gop_cpp,
         '    unsigned backlight = 0;\n'
-        '    PE_parse_boot_argn("erhai-backlight", &backlight, sizeof(backlight));\n'
+        '    PE_parse_boot_argn("zhiyu-backlight", &backlight, sizeof(backlight));\n'
         '    fBacklightCallout = backlight >= 2;\n',
-        '    unsigned backlight = 0, zhiyuBl = 0;\n'
-        '    PE_parse_boot_argn("erhai-backlight", &backlight, sizeof(backlight));\n'
-        '    PE_parse_boot_argn("zhiyu-backlight", &zhiyuBl, sizeof(zhiyuBl));\n'
-        '    fBacklightCallout = (backlight >= 2) || (zhiyuBl != 0);\n',
+        '    unsigned backlight = 0;\n'
+        '    PE_parse_boot_argn("zhiyu-backlight", &backlight, sizeof(backlight));\n'
+        '    fBacklightCallout = backlight != 0;\n',
         "NativeGopDisplay.cpp enable fBacklightCallout for zhiyu-backlight",
     )
     gop_cpp = replace_exact(
@@ -1236,10 +1229,10 @@ def build_sm8750_wifi(wifi_inc: Path) -> Path:
     wifi_cpp = (wifi / "Sm8750Wifi.cpp").read_text()
     wifi_cpp = replace_exact(
         wifi_cpp,
-        "IOReturn erhai_wifi_accept_firmware(OSData *&, OSDictionary *, uint64_t, bool *);\n",
-        "IOReturn erhai_wifi_accept_firmware(OSData *&, OSDictionary *, uint64_t, bool *);\n"
-        "IOReturn erhai_wifi_load_addon_firmware();\n",
-        "Sm8750Wifi.cpp declare erhai_wifi_load_addon_firmware",
+        "IOReturn zhiyu_wifi_accept_firmware(OSData *&, OSDictionary *, uint64_t, bool *);\n",
+        "IOReturn zhiyu_wifi_accept_firmware(OSData *&, OSDictionary *, uint64_t, bool *);\n"
+        "IOReturn zhiyu_wifi_load_addon_firmware();\n",
+        "Sm8750Wifi.cpp declare zhiyu_wifi_load_addon_firmware",
     )
     wifi_cpp = replace_exact(
         wifi_cpp,
@@ -1250,7 +1243,7 @@ def build_sm8750_wifi(wifi_inc: Path) -> Path:
         "  registerService();\n"
         "  if (gArgs.level > 0) {\n"
         "    IOLockLock(firmwareLock);\n"
-        "    if (erhai_wifi_load_addon_firmware() == kIOReturnSuccess) {\n"
+        "    if (zhiyu_wifi_load_addon_firmware() == kIOReturnSuccess) {\n"
         "      thread_t worker = nullptr;\n"
         "      retain();\n"
         "      __atomic_store_n(&hardwareWorkerStarted, true, __ATOMIC_RELEASE);\n"
@@ -1259,7 +1252,7 @@ def build_sm8750_wifi(wifi_inc: Path) -> Path:
         '        IOLog("Sm8750Wifi: loaded WCN7860 firmware from GpuAddon (in-kernel); hardware worker started\\n");\n'
         "      } else {\n"
         "        __atomic_store_n(&hardwareWorkerStarted, false, __ATOMIC_RELEASE);\n"
-        "        erhai_wifi_release_firmware();\n"
+        "        zhiyu_wifi_release_firmware();\n"
         "        release();\n"
         "      }\n"
         "    }\n"
@@ -1358,7 +1351,7 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         "// SPDX-License-Identifier: BSD-2-Clause-Patent\n"
         "#pragma once\n"
         "#include <stdint.h>\n"
-        "namespace erhai {\n"
+        "namespace zhiyu {\n"
         "constexpr uint32_t tlmm = 0xf100000, stride = 0x1000;\n"
         "constexpr unsigned miso = 48, mosi = 49, clk = 50, cs = 51, irq = 162;\n"
         "constexpr unsigned panelReset = 98, spiMaxHz = 9600000;\n"
@@ -1548,19 +1541,19 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         src,
         "    bool applyPenScan(){return applyPenScan(uint8_t(__atomic_load_n(&penWanted,__ATOMIC_ACQUIRE)));}\n"
         "    bool applyPenScan(uint8_t wanted){\n"
-        "        if(!penKnown)__atomic_store_n(&penApplied,erhaitouch::stylus::kPenTypeOff,__ATOMIC_RELAXED);\n"
+        "        if(!penKnown)__atomic_store_n(&penApplied,zhiyutouch::stylus::kPenTypeOff,__ATOMIC_RELAXED);\n"
         "        const uint8_t current=__atomic_load_n(&penApplied,__ATOMIC_RELAXED);\n"
         "        if(current && current!=wanted)releasePen();\n"
         "        // Stock nvt_enable_pen_mode sends the target 0x7f sub-command directly in one transaction.\n"
-        "        const bool ok=erhaitouch::stylus::scanModeCommand(wanted,\n"
+        "        const bool ok=zhiyutouch::stylus::scanModeCommand(wanted,\n"
         "            [&](uint16_t command){word(0x130950,command,2);},\n"
         "            [&](){uint8_t value;read(0x130950,&value,1);return value;},\n"
         "            [](unsigned ms){IOSleep(ms);});\n"
         "        penKnown=true;\n"
         "        const uint8_t applied=ok?wanted:current;\n"
         "        if(ok)__atomic_store_n(&penApplied,applied,__ATOMIC_RELAXED);\n"
-        '        setProperty("ErhaiPenType",uint64_t(applied),32);\n'
-        '        setProperty("ErhaiPenScanError",!ok);\n'
+        '        setProperty("ZhiyuPenType",uint64_t(applied),32);\n'
+        '        setProperty("ZhiyuPenScanError",!ok);\n'
         "        if(!applied)releasePen();\n"
         "        return ok;\n"
         "    }",
@@ -1610,7 +1603,7 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         "    }\n"
         "    bool applyPenScan(){return applyPenScan(uint8_t(__atomic_load_n(&penWanted,__ATOMIC_ACQUIRE)));}\n"
         "    bool applyPenScan(uint8_t wanted){\n"
-        "        if(!penKnown)__atomic_store_n(&penApplied,erhaitouch::stylus::kPenTypeOff,__ATOMIC_RELAXED);\n"
+        "        if(!penKnown)__atomic_store_n(&penApplied,zhiyutouch::stylus::kPenTypeOff,__ATOMIC_RELAXED);\n"
         "        const uint8_t current=__atomic_load_n(&penApplied,__ATOMIC_RELAXED);\n"
         "        if(current && current!=wanted)releasePen();\n"
         "        const uint8_t penSup = (wanted >= 2) ? 1u : 0u;\n"
@@ -1621,9 +1614,9 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         "        penKnown=true;\n"
         "        const uint8_t applied=ok?wanted:current;\n"
         "        if(ok)__atomic_store_n(&penApplied,applied,__ATOMIC_RELAXED);\n"
-        '        setProperty("ErhaiPenType",uint64_t(applied),32);\n'
+        '        setProperty("ZhiyuPenType",uint64_t(applied),32);\n'
         '        setProperty("ZhiyuPenMode",uint64_t(applied),32);\n'
-        '        setProperty("ErhaiPenScanError",!ok);\n'
+        '        setProperty("ZhiyuPenScanError",!ok);\n'
         "        if(!applied)releasePen();\n"
         "        return ok;\n"
         "    }",
@@ -1660,9 +1653,9 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         "    const bool restoreOk = applyLenovoRestore(wanted);\n"
         "    penKnown = true;\n"
         "    __atomic_store_n(&penApplied, wanted, __ATOMIC_RELAXED);\n"
-        '    setProperty("ErhaiPenType", uint64_t(wanted), 32);\n'
+        '    setProperty("ZhiyuPenType", uint64_t(wanted), 32);\n'
         '    setProperty("ZhiyuPenMode", uint64_t(wanted), 32);\n'
-        '    setProperty("ErhaiPenScanError", !restoreOk);\n'
+        '    setProperty("ZhiyuPenScanError", !restoreOk);\n'
         "    return true;",
         "Touch Lenovo restore after firmware boot",
     )
@@ -1682,15 +1675,15 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         src,
         "    if(penActive){\n"
         "        const uint8_t penId = frame[65];\n"
-        "        erhaitouch::stylus::PenSample sample;\n"
+        "        zhiyutouch::stylus::PenSample sample;\n"
         "        const auto kind = penCodec.decodeFrame(frame, sizeof(frame), sample);\n"
-        "        if (kind == erhaitouch::stylus::PenDecode::Sample) {\n"
+        "        if (kind == zhiyutouch::stylus::PenDecode::Sample) {\n"
         "            if(!penReport[1]) penAngle=__atomic_load_n(&rotation.requested,__ATOMIC_RELAXED);\n"
         "            __atomic_add_fetch(&penFrames, 1u, __ATOMIC_RELAXED);\n"
-        "            sample = erhaitouch::stylus::mapSensorPen(sample, penAngle);\n"
-        "            erhaitouch::stylus::packPenReport(sample, 0, penReport, sizeof(penReport));\n"
+        "            sample = zhiyutouch::stylus::mapSensorPen(sample, penAngle);\n"
+        "            zhiyutouch::stylus::packPenReport(sample, 0, penReport, sizeof(penReport));\n"
         "            sendPen();\n"
-        "        } else if (kind == erhaitouch::stylus::PenDecode::Release) {\n"
+        "        } else if (kind == zhiyutouch::stylus::PenDecode::Release) {\n"
         "            if (releasePen()) __atomic_add_fetch(&penReleases, 1u, __ATOMIC_RELAXED);\n"
         "        } else if (penId == 0xf0) {\n"
         "            __atomic_add_fetch(&penIdFrames, 1u, __ATOMIC_RELAXED);\n"
@@ -1700,9 +1693,9 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         "    }",
         "    if(penActive){\n"
         "        const uint8_t penId = frame[65];\n"
-        "        erhaitouch::stylus::PenSample sample;\n"
+        "        zhiyutouch::stylus::PenSample sample;\n"
         "        const auto kind = penCodec.decodeFrame(frame, frameBytes, sample);\n"
-        "        if (kind == erhaitouch::stylus::PenDecode::Sample) {\n"
+        "        if (kind == zhiyutouch::stylus::PenDecode::Sample) {\n"
         "            if(!penReport[1]) penAngle=__atomic_load_n(&rotation.requested,__ATOMIC_RELAXED);\n"
         "            __atomic_add_fetch(&penFrames, 1u, __ATOMIC_RELAXED);\n"
         "            if (!penLoggedFirst) {\n"
@@ -1716,10 +1709,10 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         '                setProperty("ZhiyuPenBatteryPercent", uint64_t(penPublishedBattery), 32);\n'
         '                if (pen) pen->setProperty("BatteryPercent", uint64_t(penPublishedBattery), 32);\n'
         "            }\n"
-        "            sample = erhaitouch::stylus::mapSensorPen(sample, penAngle);\n"
-        "            erhaitouch::stylus::packPenReport(sample, 0, penReport, sizeof(penReport));\n"
+        "            sample = zhiyutouch::stylus::mapSensorPen(sample, penAngle);\n"
+        "            zhiyutouch::stylus::packPenReport(sample, 0, penReport, sizeof(penReport));\n"
         "            sendPen();\n"
-        "        } else if (kind == erhaitouch::stylus::PenDecode::Release) {\n"
+        "        } else if (kind == zhiyutouch::stylus::PenDecode::Release) {\n"
         "            if (releasePen()) __atomic_add_fetch(&penReleases, 1u, __ATOMIC_RELAXED);\n"
         "        } else if (penId == 0xf0 || penId == 0xf1) {\n"
         "            __atomic_add_fetch(&penIdFrames, 1u, __ATOMIC_RELAXED);\n"
@@ -1737,7 +1730,7 @@ def build_zhiyu_touch(board_path: Path) -> Path:
     src = replace_exact(
         src,
         "        if(penReport[1]){sm8750_cpu_input_boost();sm8750_gpu_input_boost();}",
-        "        if (penReport[1] & (erhaitouch::stylus::kTip | erhaitouch::stylus::kEraser)) {\n"
+        "        if (penReport[1] & (zhiyutouch::stylus::kTip | zhiyutouch::stylus::kEraser)) {\n"
         "            const uint64_t now = nowMs();\n"
         "            if (now - lastPenBoostMs >= 50) { lastPenBoostMs = now; sm8750_cpu_input_boost(); sm8750_gpu_input_boost(); }\n"
         "        }",
@@ -1745,8 +1738,8 @@ def build_zhiyu_touch(board_path: Path) -> Path:
     )
     src = replace_exact(
         src,
-        '    injectEnabled = bootArgU32("erhai-touch-inject", 0) != 0;',
-        '    injectEnabled = bootArgU32("erhai-touch-inject", 0) != 0;\n'
+        '    injectEnabled = bootArgU32("zhiyu-touch-inject", 0) != 0;',
+        '    injectEnabled = bootArgU32("zhiyu-touch-inject", 0) != 0;\n'
         '    penWanted = bootArgU32("zhiyu-pen", 1);',
         "Touch zhiyu-pen boot-arg default 1",
     )
@@ -1754,7 +1747,7 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         src,
         'OSString *newManufacturerString() const override { return OSString::withCString("OnePlus"); }\n'
         '    OSString *newProductString() const override { return OSString::withCString("NT36536 Touch Screen"); }\n'
-        '    OSString *newSerialNumberString() const override { return OSString::withCString("ErhaiTouchScreen"); }',
+        '    OSString *newSerialNumberString() const override { return OSString::withCString("ZhiyuTouchScreen"); }',
         'OSString *newManufacturerString() const override { return OSString::withCString("Lenovo"); }\n'
         '    OSString *newProductString() const override { return OSString::withCString("NT36526E Touch Screen"); }\n'
         '    OSString *newSerialNumberString() const override { return OSString::withCString("ZhiyuTouchScreen"); }',
@@ -1782,24 +1775,15 @@ def build_zhiyu_touch(board_path: Path) -> Path:
         '#include "CallerPrivilege.h"\n',
         "Touch common header paths",
     )
-    src = (
-        src.replace("ErhaiStylusHID", "ZhiyuStylusHID")
-        .replace("ErhaiTouchScreenHID", "ZhiyuTouchScreenHID")
-        .replace("ErhaiTouchHID", "ZhiyuTouchHID")
-        .replace("ErhaiTouch:", "ZhiyuTouch:")
-    )
     gen_touch_cpp = write_text_if_changed(gen / "ZhiyuTouch.cpp", src)
 
     spec = json.loads((touch_dir / "ZhiyuTouch.json").read_text())
     spec["name"] = "ZhiyuTouch"
     spec["bundle"] = "org.zhiyu.driver.Touch"
-    p = spec["personalities"].pop("ErhaiTouch")
+    p = spec["personalities"]["ZhiyuTouch"]
     p["CFBundleIdentifier"] = "org.zhiyu.driver.Touch"
     p["IOClass"] = "ZhiyuTouchHID"
     p["IOMatchCategory"] = "ZhiyuTouch"
-    spec["personalities"]["ZhiyuTouch"] = p
-    spec["personalities"]["ZhiyuStylusHIDEventDriver"] = spec["personalities"].pop("ErhaiStylusHIDEventDriver")
-    spec["personalities"]["ZhiyuTouchScreenEventDriver"] = spec["personalities"].pop("ErhaiTouchScreenEventDriver")
     spec["vtable"][0]["class"] = "ZhiyuStylusHID"
     spec["vtable"][1]["class"] = "ZhiyuTouchScreenHID"
     return kb.compile_driver(
@@ -1815,12 +1799,12 @@ def build_zhiyu_touch(board_path: Path) -> Path:
 def generate_zhiyu_audio_board_h(board: dict, out_h: Path) -> Path:
     lines = ["// SPDX-License-Identifier: BSD-2-Clause-Patent", "#pragma once"]
     for key, value in board["adsp"].items():
-        lines.append(f"#define ERHAI_ADSP_{key.upper()} {value:#x}ULL")
+        lines.append(f"#define ZHIYU_ADSP_{key.upper()} {value:#x}ULL")
     audio = board["audio"]
     for key in ("tlmm", "smmu", "smmu_size", "tdm_slots", "sample_rate", "slot_width"):
-        lines.append(f"#define ERHAI_AUDIO_{key.upper()} {audio[key]:#x}U")
-    lines.append("static const unsigned erhai_tdm_pins[] = {" + ", ".join(hex(v) for v in audio["tdm_pins"]) + "};")
-    lines.append("static const unsigned erhai_i2c_pins[] = {" + ", ".join(hex(v) for v in audio["amp_i2c_pins"]) + "};")
+        lines.append(f"#define ZHIYU_AUDIO_{key.upper()} {audio[key]:#x}U")
+    lines.append("static const unsigned zhiyu_tdm_pins[] = {" + ", ".join(hex(v) for v in audio["tdm_pins"]) + "};")
+    lines.append("static const unsigned zhiyu_i2c_pins[] = {" + ", ".join(hex(v) for v in audio["amp_i2c_pins"]) + "};")
     streams = []
     for sid, mask in audio["pcm_stream_groups"]:
         subset = mask
@@ -1829,7 +1813,7 @@ def generate_zhiyu_audio_board_h(board: dict, out_h: Path) -> Path:
             if subset == 0:
                 break
             subset = (subset - 1) & mask
-    lines.append("static const unsigned erhai_audio_sids[] = {" + ", ".join(hex(v) for v in sorted(set(streams))) + "};")
+    lines.append("static const unsigned zhiyu_audio_sids[] = {" + ", ".join(hex(v) for v in sorted(set(streams))) + "};")
     return write_text_if_changed(out_h, "\n".join(lines) + "\n")
 
 
@@ -1841,7 +1825,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
         gen / "ZhiyuAudioFrontend.h",
         "// SPDX-License-Identifier: BSD-2-Clause-Patent\n"
         "#pragma once\n"
-        "namespace erhai_frontend { constexpr unsigned inputChannels = 2; }\n",
+        "namespace zhiyu_frontend { constexpr unsigned inputChannels = 2; }\n",
     )
 
     adsp_dir = DRIVERS / "soc/power/Sm8750Power"
@@ -1852,29 +1836,16 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     common = DRIVERS / "common"
 
     # 1. ZhiyuAdsp (org.zhiyu.driver.Adsp): ADSP/SoCCP PAS loader + GLINK/QRTR/RPMh transport
-    adsp_entry_src = (adsp_drv / "ZhiyuAdsp.cpp").read_text()
-    adsp_entry_src = (
-        adsp_entry_src.replace("ErhaiAdspIrq", "ZhiyuAdspIrq")
-        .replace("ErhaiChargerServiceState", "ZhiyuChargerServiceState")
-        .replace("ErhaiAdsp", "ZhiyuAdsp")
-    )
-    gen_adsp_entry = write_text_if_changed(gen / "ZhiyuAdsp.cpp", adsp_entry_src)
-
-    sm_adsp_src = (adsp_dir / "Sm8750Adsp.cpp").read_text()
-    sm_adsp_src = (
-        sm_adsp_src.replace('"ErhaiAdsp: "', '"ZhiyuAdsp: "')
-        .replace('"erhai-adsp"', '"zhiyu-adsp"')
-    )
-    gen_sm_adsp = write_text_if_changed(gen / "Sm8750Adsp.cpp", sm_adsp_src)
+    gen_adsp_entry = write_text_if_changed(gen / "ZhiyuAdsp.cpp", (adsp_drv / "ZhiyuAdsp.cpp").read_text())
+    gen_sm_adsp = write_text_if_changed(gen / "Sm8750Adsp.cpp", (adsp_dir / "Sm8750Adsp.cpp").read_text())
 
     adsp_spec = json.loads((adsp_drv / "ZhiyuAdsp.json").read_text())
     adsp_spec["name"] = "ZhiyuAdsp"
     adsp_spec["bundle"] = "org.zhiyu.driver.Adsp"
-    p = adsp_spec["personalities"].pop("ErhaiAdsp")
+    p = adsp_spec["personalities"]["ZhiyuAdsp"]
     p["CFBundleIdentifier"] = "org.zhiyu.driver.Adsp"
     p["IOClass"] = "ZhiyuAdsp"
     p["IOMatchCategory"] = "ZhiyuAdsp"
-    adsp_spec["personalities"]["ZhiyuAdsp"] = p
 
     adsp_c_sources = [
         "Sm8750AdspFirmware.c", "QcomGlink.c", "QcomQmp.c", "QcomRpmh.c",
@@ -1911,7 +1882,6 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
         '#include "CaptureHardware.h"\n',
         "CapturePipeline.cpp flat CaptureHardware.h include",
     )
-    cap_pipe = cap_pipe.replace("ErhaiAudio:", "ZhiyuAudio:")
     gen_cap_pipe = write_text_if_changed(gen / "CapturePipeline.cpp", cap_pipe)
 
     cap_hw = (audio_in_dir / "CaptureHardware.cpp").read_text()
@@ -1925,25 +1895,17 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     gen_sdw = write_text_if_changed(gen / "SoundWire.cpp", (audio_in_dir / "SoundWire.cpp").read_text())
     gen_wcd = write_text_if_changed(gen / "Wcd9390.cpp", (audio_in_dir / "Wcd9390.cpp").read_text())
 
-    audio_cpp = (audio_dir / "ZhiyuAudio.cpp").read_text()
-    audio_cpp = (
-        audio_cpp.replace('"Erhai AudioReach"', '"Zhiyu AudioReach"')
-        .replace("ErhaiAudio:", "ZhiyuAudio:")
-        .replace("ErhaiAudio", "ZhiyuAudio")
-    )
-    gen_audio_cpp = write_text_if_changed(gen / "ZhiyuAudio.cpp", audio_cpp)
+    gen_audio_cpp = write_text_if_changed(gen / "ZhiyuAudio.cpp", (audio_dir / "ZhiyuAudio.cpp").read_text())
+    gen_pcm_dma = write_text_if_changed(gen / "PcmDma.cpp", (audio_dir / "PcmDma.cpp").read_text())
 
-    pcm_dma_cpp = (audio_dir / "PcmDma.cpp").read_text().replace("ErhaiAudio:", "ZhiyuAudio:")
-    gen_pcm_dma = write_text_if_changed(gen / "PcmDma.cpp", pcm_dma_cpp)
-
-    # 4-channel stream -> 4-slot TDM0 needs only MFC output media format (no 8-slot Erhai mixing matrix)
+    # 4-channel stream -> 4-slot TDM0 needs only MFC output media format (no 8-slot mixing matrix)
     ar_c = (ar_dir / "Sm8750AudioReach.c").read_text()
     ar_c = replace_exact(
         ar_c,
         "    mfc_output(&w, AR_IID_SPK_MFC, f, 0);\n"
         "    const uint32_t mixing = param_begin(&w, AR_IID_SPK_MFC, 0x0800101fu);\n"
-        "    for (unsigned i = 0; i < sizeof(erhai_speaker_mix) / sizeof(*erhai_speaker_mix); ++i)\n"
-        "        put32(&w, erhai_speaker_mix[i]);\n"
+        "    for (unsigned i = 0; i < sizeof(zhiyu_speaker_mix) / sizeof(*zhiyu_speaker_mix); ++i)\n"
+        "        put32(&w, zhiyu_speaker_mix[i]);\n"
         "    param_end(&w, mixing);",
         "    mfc_output(&w, AR_IID_SPK_MFC, f, 1);",
         "Sm8750AudioReach.c 4-slot speaker MFC",
@@ -1953,14 +1915,12 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     audio_spec = json.loads((audio_dir / "ZhiyuAudio.json").read_text())
     audio_spec["name"] = "ZhiyuAudio"
     audio_spec["bundle"] = "org.zhiyu.driver.Audio"
-    audio_spec["libraries"].pop("org.erhai.driver.ErhaiAdsp")
     audio_spec["libraries"]["org.zhiyu.driver.Adsp"] = "1.0.0"
-    p = audio_spec["personalities"].pop("ErhaiAudio")
+    p = audio_spec["personalities"]["ZhiyuAudio"]
     p["CFBundleIdentifier"] = "org.zhiyu.driver.Audio"
     p["IOClass"] = "ZhiyuAudio"
     p["IOProviderClass"] = "ZhiyuAdsp"
     p["IOMatchCategory"] = "ZhiyuAudio"
-    audio_spec["personalities"]["ZhiyuAudio"] = p
 
     audio_spec_path = kb.compile_driver(
         "ZhiyuAudio",
@@ -1984,7 +1944,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     )
 
     # 3. ZhiyuAudioOutput (org.zhiyu.driver.AudioOutput): CoreAudio IOAudio2 Built-in Speakers
-    out_cpp = (out_dir / "ZhiyuAudioOutput.cpp").read_text().replace("ErhaiAudioOutput", "ZhiyuAudioOutput")
+    out_cpp = (out_dir / "ZhiyuAudioOutput.cpp").read_text()
     gen_out_cpp = write_text_if_changed(gen / "ZhiyuAudioOutput.cpp", out_cpp)
 
     dev_cpp = (ar_dir / "Sm8750AudioDevice.cpp").read_text()
@@ -1999,14 +1959,12 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     out_spec = json.loads((out_dir / "ZhiyuAudioOutput.json").read_text())
     out_spec["name"] = "ZhiyuAudioOutput"
     out_spec["bundle"] = "org.zhiyu.driver.AudioOutput"
-    out_spec["libraries"].pop("org.erhai.driver.ErhaiAudio")
     out_spec["libraries"]["org.zhiyu.driver.Audio"] = "1.0.0"
-    p = out_spec["personalities"].pop("ErhaiAudioOutput")
+    p = out_spec["personalities"]["ZhiyuAudioOutput"]
     p["CFBundleIdentifier"] = "org.zhiyu.driver.AudioOutput"
     p["IOClass"] = "ZhiyuAudioOutput"
     p["IOProviderClass"] = "ZhiyuAudio"
     p["IOMatchCategory"] = "ZhiyuAudioOutput"
-    out_spec["personalities"]["ZhiyuAudioOutput"] = p
 
     out_spec_path = kb.compile_driver(
         "ZhiyuAudioOutput",
@@ -2029,12 +1987,12 @@ def build_zhiyu_power() -> Path:
     write_text_if_changed(
         gen / "ZhiyuPowerBoard.h",
         "// SPDX-License-Identifier: BSD-2-Clause-Patent\n"
-        '#define ERHAI_PMIC_CHANNEL "PMIC_RTR_ADSP_APPS"\n'
-        "#define ERHAI_UCSI_CONNECTOR 1\n"
-        "#define ERHAI_FIXED_PD_MV 9000\n"
-        "#define ERHAI_PD_INPUT_MAX_UA 3000000\n"
-        "#define ERHAI_PUMP_SOURCE_5V_UA 2000000\n"
-        "#define ERHAI_OTG_BOOST_MA 0\n",
+        '#define ZHIYU_PMIC_CHANNEL "PMIC_RTR_ADSP_APPS"\n'
+        "#define ZHIYU_UCSI_CONNECTOR 1\n"
+        "#define ZHIYU_FIXED_PD_MV 9000\n"
+        "#define ZHIYU_PD_INPUT_MAX_UA 3000000\n"
+        "#define ZHIYU_PUMP_SOURCE_5V_UA 2000000\n"
+        "#define ZHIYU_OTG_BOOST_MA 0\n",
     )
 
     # Copy all power & protocol headers into gen/ so patched headers shadow cleanly
@@ -2044,7 +2002,7 @@ def build_zhiyu_power() -> Path:
             if hdr.name == "PowerValues.h":
                 text = replace_exact(
                     text,
-                    'constexpr char kPackSerial[] = "ERHAI-BATTERY-INTERNAL";',
+                    'constexpr char kPackSerial[] = "ZHIYU-BATTERY-INTERNAL";',
                     'constexpr char kPackSerial[] = "ZHIYU-BATTERY-INTERNAL";',
                     "PowerValues.h Lenovo pack serial",
                 )
@@ -2126,28 +2084,21 @@ def build_zhiyu_power() -> Path:
     pwr_cpp = replace_exact(
         pwr_cpp,
         "    bool verify = c.stage == Sm8750ContractVerify && !c.wire && !c.in_flight && !(c.features & 16u);",
-        "    // Lenovo standard Qualcomm UCSI does not implement OnePlus ERHAI_READ_PDOS; never block UCSI/battery pump on verify.\n"
+        "    // Lenovo standard Qualcomm UCSI does not implement OnePlus ZHIYU_READ_PDOS; never block UCSI/battery pump on verify.\n"
         "    bool verify = false;",
-        "ZhiyuPower.cpp skip OPLUS ERHAI_READ_PDOS without deadlocking UCSI/battery pump",
-    )
-    pwr_cpp = (
-        pwr_cpp.replace("org.erhai.driver.ErhaiPower", "org.zhiyu.driver.Power")
-        .replace("ErhaiPower:", "ZhiyuPower:")
-        .replace("ErhaiPower", "ZhiyuPower")
+        "ZhiyuPower.cpp skip OPLUS ZHIYU_READ_PDOS without deadlocking UCSI/battery pump",
     )
     gen_pwr_cpp = write_text_if_changed(gen / "ZhiyuPower.cpp", pwr_cpp)
 
     spec = json.loads((power_dir / "ZhiyuPower.json").read_text())
     spec["name"] = "ZhiyuPower"
     spec["bundle"] = "org.zhiyu.driver.Power"
-    spec["libraries"].pop("org.erhai.driver.ErhaiAdsp")
     spec["libraries"]["org.zhiyu.driver.Adsp"] = "1.0.0"
-    p = spec["personalities"].pop("ErhaiPower")
+    p = spec["personalities"]["ZhiyuPower"]
     p["CFBundleIdentifier"] = "org.zhiyu.driver.Power"
     p["IOClass"] = "ZhiyuPower"
     p["IOProviderClass"] = "ZhiyuAdsp"
     p["IOMatchCategory"] = "ZhiyuPower"
-    spec["personalities"]["ZhiyuPower"] = p
 
     return kb.compile_driver(
         "ZhiyuPower",
@@ -2617,8 +2568,8 @@ static void perfLinkLine (void)
     gen_cpp = write_text_if_changed(gen / "NativeUfs.cpp", cpp)
 
     spec = json.loads((ufs_dir / "NativeUfs.json").read_text())
-    spec["libraries"]["org.erhai.driver.ARMPlatformStandIn"] = "1.0.0"
-    spec["libraries"]["org.erhai.driver.Sm8750Gpu"] = "1.0.0"
+    spec["libraries"]["org.zhiyu.driver.ARMPlatformStandIn"] = "1.0.0"
+    spec["libraries"]["org.zhiyu.driver.Sm8750Gpu"] = "1.0.0"
     return kb.compile_driver(
         "NativeUfs",
         [gen_cpp],
@@ -2651,7 +2602,7 @@ def build_sm8750_thermal(board_path: Path) -> Path:
                 "// polling-delay-passive: sm8750-erhai.dts cpu-*-*-thermal and xo-thermal, stock vendor_boot DTB gpuss-0..7.\n"
                 "constexpr unsigned cpuPollMs = 250, gpuPollMs = 4, xoPollMs = 5000;\n"
                 "constexpr unsigned xoGpuLowerState = 5;",
-                "// Lenovo TB378FC (zhiyu) thermal envelope (aligned with SM8750 3nm die limits & erhai):\n"
+                "// Lenovo TB378FC (zhiyu) thermal envelope (aligned with SM8750 3nm die limits & zhiyu):\n"
                 "//  - cpu/gpu passive: 112/7 C and 105/5 C (below 125 C critical; avoids 92 C mid-benchmark collapse)\n"
                 "//  - xo-therm (0x14d): 85/8 C, 88/10 C, hot 98 C\n"
                 "//  - skin (pm8550_ap_therm, 0x144): PCB protection 65/5 C & 70/5 C (hot 75 C, lowerState 2)\n"
@@ -2687,21 +2638,21 @@ def build_sm8750_thermal(board_path: Path) -> Path:
             )
             text = replace_exact(
                 text,
-                "        xo.hot = erhai::xoHot;\n"
+                "        xo.hot = zhiyu::xoHot;\n"
                 "        xo.hasHot = true;\n"
-                "        xo.pollMs = erhai::xoPollMs;\n"
+                "        xo.pollMs = zhiyu::xoPollMs;\n"
                 "    }",
-                "        xo.hot = erhai::xoHot;\n"
+                "        xo.hot = zhiyu::xoHot;\n"
                 "        xo.hasHot = true;\n"
-                "        xo.pollMs = erhai::xoPollMs;\n"
-                "        bindPassive(skin, erhai::skinPassive0, kCpu0, kCpu1, kGpu);\n"
-                "        bindPassive(skin, erhai::skinPassive1, kCpu0, kCpu1, kGpu);\n"
-                "        skin.instances[1][0].lower = erhai::skinLowerState;\n"
-                "        skin.instances[1][1].lower = erhai::skinLowerState;\n"
-                "        skin.instances[1][2].lower = erhai::skinLowerState;\n"
-                "        skin.hot = erhai::skinHot;\n"
+                "        xo.pollMs = zhiyu::xoPollMs;\n"
+                "        bindPassive(skin, zhiyu::skinPassive0, kCpu0, kCpu1, kGpu);\n"
+                "        bindPassive(skin, zhiyu::skinPassive1, kCpu0, kCpu1, kGpu);\n"
+                "        skin.instances[1][0].lower = zhiyu::skinLowerState;\n"
+                "        skin.instances[1][1].lower = zhiyu::skinLowerState;\n"
+                "        skin.instances[1][2].lower = zhiyu::skinLowerState;\n"
+                "        skin.hot = zhiyu::skinHot;\n"
                 "        skin.hasHot = true;\n"
-                "        skin.pollMs = erhai::skinPollMs;\n"
+                "        skin.pollMs = zhiyu::skinPollMs;\n"
                 "    }",
                 "ThermalEnvelope.h bind skin cooling trips",
             )
@@ -3034,7 +2985,7 @@ def build_sm8750_thermal(board_path: Path) -> Path:
     gen_cpp = write_text_if_changed(gen / "Sm8750Thermal.cpp", cpp)
 
     spec = json.loads((therm_dir / "Sm8750Thermal.json").read_text())
-    spec["libraries"]["org.erhai.driver.Sm8750Gpu"] = "1.0.0"
+    spec["libraries"]["org.zhiyu.driver.Sm8750Gpu"] = "1.0.0"
     return kb.compile_driver(
         "Sm8750Thermal",
         [gen_cpp],
@@ -3118,7 +3069,7 @@ def build_sm8750_sensors(board_path: Path) -> Path:
     gen.mkdir(parents=True, exist_ok=True)
 
     subprocess.run(
-        [sys.executable, str(folder / "board-header.py"), str(board_path), str(gen / "ErhaiSensorsBoard.h")],
+        [sys.executable, str(folder / "board-header.py"), str(board_path), str(gen / "ZhiyuSensorsBoard.h")],
         check=True,
     )
 
@@ -3142,14 +3093,12 @@ def build_sm8750_sensors(board_path: Path) -> Path:
         "#include <IOKit/hidevent/IOHIDEventService.h>\n#include <IOKit/hid/IOHIDEvent.h>\n",
         "Sm8750Sensors.cpp include IOHIDEvent.h",
     )
-    sns_cpp = sns_cpp.replace("ErhaiAdsp", "ZhiyuAdsp")
     gen_sns_cpp = write_text_if_changed(gen / "Sm8750Sensors.cpp", sns_cpp)
 
     c_sources = [gen_load_c if p.name == "SensorsLoad.c" else p for p in sorted(sensors.glob("*.c"))]
     sources = [gen_sns_cpp, *c_sources, auto / "AutoStream.c", DRIVERS / "common/fat/FatVolume.c"]
 
     spec = json.loads((folder / "Sm8750Sensors.json").read_text())
-    spec["libraries"].pop("org.erhai.driver.ErhaiAdsp")
     spec["libraries"]["org.zhiyu.driver.Adsp"] = "1.0.0"
 
     return kb.compile_driver(
@@ -3176,7 +3125,7 @@ def build_sm8750_video(board_path: Path) -> Path:
             str(video / "video-pin.py"),
             str(board_path),
             str(ROOT / "boards/zhiyu/vendor-firmware.toml"),
-            str(gen / "ErhaiVideoBoard.h"),
+            str(gen / "ZhiyuVideoBoard.h"),
         ],
         check=True,
     )
@@ -3273,7 +3222,7 @@ def resolve_kernel_macho(cli_kernel: Path | None) -> Path:
 
 def link_collection(base_kc: Path, out_kc: Path, native_overrides: dict[str, Path], kernel_path: Path | None = None) -> None:
     sys.path.insert(0, str(SUPPORT))
-    import collection as erhai_col  # noqa: E402
+    import collection as zhiyu_col  # noqa: E402
 
     keep = (ROOT / "kernel/config/desktop-kc-keep.txt").read_text().split()
     kernel = resolve_kernel_macho(kernel_path)
@@ -3284,12 +3233,11 @@ def link_collection(base_kc: Path, out_kc: Path, native_overrides: dict[str, Pat
             raise RuntimeError(f"Missing source-built kext spec for {name} (zero-prebuilt policy)")
         specs_src.append(native_overrides[name])
 
-    erhai_specs = [p for p in specs_src if not json.loads(p.read_text()).get("bundle", "").startswith("org.zhiyu.")]
     copyrights = {}
     for drv_root in (DRIVERS, DRIVERS_V016):
-        for spec_p in erhai_specs:
+        for spec_p in specs_src:
             try:
-                copyrights.update(erhai_col.load_copyrights([spec_p], drv_root))
+                copyrights.update(zhiyu_col.load_copyrights([spec_p], drv_root))
             except ValueError:
                 pass
     for p in specs_src:
@@ -3344,7 +3292,7 @@ def link_collection(base_kc: Path, out_kc: Path, native_overrides: dict[str, Pat
                     spec["libraries"][dep] = "0.2.0-zhiyu"
             spec_path.write_text(json.dumps(spec))
 
-        erhai_col.evict(normalized, kernel, keep, descriptors)
+        zhiyu_col.evict(normalized, kernel, keep, descriptors)
 
         copyrights_file = staging / "copyrights.json"
         copyrights_file.write_text(json.dumps(copyrights))
@@ -3512,7 +3460,7 @@ def main() -> None:
     wifi_inc.mkdir(parents=True, exist_ok=True)
     subprocess.run([
         sys.executable, str(DRIVERS / "soc/wifi/board-header.py"),
-        str(board_path), str(wifi_inc / "ErhaiWifiBoard.h"),
+        str(board_path), str(wifi_inc / "ZhiyuWifiBoard.h"),
     ], check=True)
 
     if args.skip_compile:

@@ -4,7 +4,7 @@
 #pragma once
 #include <stdint.h>
 #include "Sm8750UsbHw.h"
-#include "ErhaiUsbHostBoard.h"
+#include "ZhiyuUsbHostBoard.h"
 
 namespace sm8750usbhost {
 

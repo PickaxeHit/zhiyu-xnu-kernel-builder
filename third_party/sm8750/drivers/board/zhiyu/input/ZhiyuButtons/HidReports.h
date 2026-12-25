@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// The buttons device ErhaiButtons publishes: a Consumer Control with Power (0x30), Volume Increment (0xE9) and Volume Decrement
+// The buttons device ZhiyuButtons publishes: a Consumer Control with Power (0x30), Volume Increment (0xE9) and Volume Decrement
 // (0xEA), one bit each, no report ID (HID 1.11, HID Usage Tables page 0x0C). Consumer-only, so Keyboard Setup Assistant has
 // nothing to ask about.
-#ifndef ERHAI_BUTTONS_HID_REPORTS_H
-#define ERHAI_BUTTONS_HID_REPORTS_H
+#ifndef ZHIYU_BUTTONS_HID_REPORTS_H
+#define ZHIYU_BUTTONS_HID_REPORTS_H
 #include <stdint.h>
 
-namespace erhaibuttons {
+namespace zhiyubuttons {
 
 enum class Kind : uint8_t { buttons };
 
-// Vendor 0x1AF4 is the source HID class's (UPSTREAM); product 'PB'. ErhaiButtons.json's IOHIDEventDriver personality matches the pair.
+// Vendor 0x1AF4 is the source HID class's (UPSTREAM); product 'PB'. ZhiyuButtons.json's IOHIDEventDriver personality matches the pair.
 constexpr uint32_t kVendorId = 0x1af4, kProductButtons = 0x5042;
 
 enum : uint8_t { kKeyPower = 1u << 0, kKeyVolumeUp = 1u << 1, kKeyVolumeDown = 1u << 2, kKeysAll = 7 };
@@ -33,7 +33,7 @@ constexpr uint8_t kButtonsDescriptor[] = {
 };
 constexpr unsigned kButtonsReportBytes = 1;
 
-// What each ErhaiButtonsHID says about itself, by Kind (touch adds its row here).
+// What each ZhiyuButtonsHID says about itself, by Kind (touch adds its row here).
 struct DeviceInfo {
   const char *product;
   uint32_t productId, usagePage, usage;
@@ -41,7 +41,7 @@ struct DeviceInfo {
   unsigned descriptorBytes;
 };
 constexpr DeviceInfo kDevices[] = {
-  {"Erhai Buttons", kProductButtons, 0x0c, 0x01, kButtonsDescriptor, sizeof kButtonsDescriptor},   // Kind::buttons
+  {"Zhiyu Buttons", kProductButtons, 0x0c, 0x01, kButtonsDescriptor, sizeof kButtonsDescriptor},   // Kind::buttons
 };
 inline const DeviceInfo &deviceInfo(Kind kind) { return kDevices[unsigned(kind)]; }
 
@@ -50,5 +50,5 @@ inline const char *keyName(uint8_t bit)
   return bit == kKeyPower ? "power" : bit == kKeyVolumeUp ? "vol+" : bit == kKeyVolumeDown ? "vol-" : "?";
 }
 
-}  // namespace erhaibuttons
+}  // namespace zhiyubuttons
 #endif

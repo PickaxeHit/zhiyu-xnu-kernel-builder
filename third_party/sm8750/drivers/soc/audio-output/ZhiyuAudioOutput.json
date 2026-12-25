@@ -1,9 +1,9 @@
 {
   "copyright": "Copyright © 2026 Leo Zhang",
-  "name": "ErhaiAudioOutput",
-  "bundle": "org.erhai.driver.ErhaiAudioOutput",
+  "name": "ZhiyuAudioOutput",
+  "bundle": "org.zhiyu.driver.AudioOutput",
   "version": "1.0.0",
-  "objects": "@OUT@/native-kexts/ErhaiAudioOutput/objects.json",
+  "objects": "@OUT@/native-kexts/ZhiyuAudioOutput/objects.json",
   "start": "_native_kext_start",
   "stop": "_native_kext_stop",
   "libraries": {
@@ -14,14 +14,14 @@
     "com.apple.kpi.private": "18.0.0",
     "com.apple.kpi.unsupported": "18.0.0",
     "com.apple.iokit.IOAudio2Family": "1.0.0",
-    "org.erhai.driver.ErhaiAudio": "1.0.0"
+    "org.zhiyu.driver.Audio": "1.0.0"
   },
   "personalities": {
-    "ErhaiAudioOutput": {
-      "CFBundleIdentifier": "org.erhai.driver.ErhaiAudioOutput",
-      "IOClass": "ErhaiAudioOutput",
-      "IOProviderClass": "ErhaiAudio",
-      "IOMatchCategory": "ErhaiAudioOutput",
+    "ZhiyuAudioOutput": {
+      "CFBundleIdentifier": "org.zhiyu.driver.AudioOutput",
+      "IOClass": "ZhiyuAudioOutput",
+      "IOProviderClass": "ZhiyuAudio",
+      "IOMatchCategory": "ZhiyuAudioOutput",
       "IOProbeScore": 100
     }
   }

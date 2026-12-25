@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Coupled H4Decoder (kMax=4+2064) + ErhaiBtHciShim offline replay test (ASan + UBSan).
+// Coupled H4Decoder (kMax=4+2064) + ZhiyuBtHciShim offline replay test (ASan + UBSan).
 #include "ZhiyuBtHciShim.h"
 #include "HciH4.h"
 #include <algorithm>
@@ -10,7 +10,7 @@
 
 namespace {
 
-using sm8750bt::ErhaiBtHciShim;
+using sm8750bt::ZhiyuBtHciShim;
 using sm8750bt::H4Decoder;
 
 static std::vector<uint8_t> makeAttMtuAcl(uint16_t handle, uint8_t pbFlags, uint8_t attOpcode, uint16_t mtu)
@@ -29,17 +29,17 @@ static std::vector<uint8_t> makeAttMtuAcl(uint16_t handle, uint8_t pbFlags, uint
   };
 }
 
-// 1. Verify H4Decoder (kMax = 4 + 2064) and ErhaiBtHciShim::rxFramer stay in exact lockstep across:
+// 1. Verify H4Decoder (kMax = 4 + 2064) and ZhiyuBtHciShim::rxFramer stay in exact lockstep across:
 //    - 48 boot resync bytes (matches boot-serial baseline)
 //    - exact kMax ACL (2064 B payload -> decoded, oversized=0)
 //    - oversized ACL (2065 B and 4096 B -> skipped cleanly, oversized incremented, resyncs unchanged)
 //    - immediate recovery on a 12 B BLE ATT Exchange MTU Response + Read_Local_Supported_Commands (0x1002) + 0x1005.
 static void testDecoderAndShimOversizedRecovery()
 {
-  static_assert(H4Decoder::kMax == 4u + ErhaiBtHciShim::kTxBufBytes, "H4Decoder::kMax must match ErhaiBtHciShim::kTxBufBytes");
+  static_assert(H4Decoder::kMax == 4u + ZhiyuBtHciShim::kTxBufBytes, "H4Decoder::kMax must match ZhiyuBtHciShim::kTxBufBytes");
 
   H4Decoder dec;
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   std::vector<uint8_t> stream(48u, 0x00u);  // 48 non-indicator boot resync bytes
@@ -106,11 +106,11 @@ static void testDecoderAndShimOversizedRecovery()
   assert(shimOut[ev1002Off + 25u] == 0x0du);
 }
 
-// 2. Verify TX pipeline: ErhaiBtHciShim::pullFrame preserves 12 B ATT MTU Requests
+// 2. Verify TX pipeline: ZhiyuBtHciShim::pullFrame preserves 12 B ATT MTU Requests
 //    and look-alike ACL payloads while patching LE_Set_Event_Mask (0x2001) 0x101f -> 0x185f.
 static void testTxShimAndLeMaskPatcherInterleaved()
 {
-  ErhaiBtHciShim shim;
+  ZhiyuBtHciShim shim;
   shim.resetController();
 
   const std::vector<uint8_t> leMaskCmd = {
@@ -162,6 +162,6 @@ int main()
 {
   testDecoderAndShimOversizedRecovery();
   testTxShimAndLeMaskPatcherInterleaved();
-  std::puts("h4_decoder_replay: H4Decoder kMax/oversized lockstep + H4LeMaskPatcher + ErhaiBtHciShim PASS");
+  std::puts("h4_decoder_replay: H4Decoder kMax/oversized lockstep + H4LeMaskPatcher + ZhiyuBtHciShim PASS");
   return 0;
 }

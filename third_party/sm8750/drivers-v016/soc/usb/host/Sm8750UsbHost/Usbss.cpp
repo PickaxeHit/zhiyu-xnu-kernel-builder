@@ -4,7 +4,7 @@
 #include <IOKit/IOLocks.h>
 #include <Sm8750TlmmPins.h>
 #include <Sm8750Usbss.h>
-#include "ErhaiUsbHostBoard.h"
+#include "ZhiyuUsbHostBoard.h"
 #include "Usbss.h"
 
 namespace {
@@ -18,23 +18,23 @@ IOLock *gLock;
 int page(uint16_t reg)
 {
     uint8_t now = 0;
-    const int ret = gBus.read(erhaiusb::usbssAddress, kPageSelect, &now, 1);
+    const int ret = gBus.read(zhiyuusb::usbssAddress, kPageSelect, &now, 1);
     if (ret || now == uint8_t(reg >> 8)) return ret;
     const uint8_t tx[] = {kPageSelect, uint8_t(reg >> 8)};
-    return gBus.write(erhaiusb::usbssAddress, tx, sizeof tx);
+    return gBus.write(zhiyuusb::usbssAddress, tx, sizeof tx);
 }
 
 int readReg(void *, uint16_t reg, uint8_t *value)
 {
     const int ret = page(reg);
-    return ret ? ret : gBus.read(erhaiusb::usbssAddress, uint8_t(reg), value, 1);
+    return ret ? ret : gBus.read(zhiyuusb::usbssAddress, uint8_t(reg), value, 1);
 }
 
 int writeReg(void *, uint16_t reg, uint8_t value)
 {
     const int ret = page(reg);
     const uint8_t tx[] = {uint8_t(reg), value};
-    return ret ? ret : gBus.write(erhaiusb::usbssAddress, tx, sizeof tx);
+    return ret ? ret : gBus.write(zhiyuusb::usbssAddress, tx, sizeof tx);
 }
 
 constexpr UsbssIo kIo = {nullptr, readReg, writeReg};
@@ -52,7 +52,7 @@ int run(Sequence sequence)
     }
     IOLockLock(lock);
     // i2c3 has no clock-frequency in the device tree: the Linux GENI driver runs it at 100 kHz.
-    if (!gBus.taken && gBus.map(sm8750irq::tlmm::kBase, erhaiusb::usbssPins))
+    if (!gBus.taken && gBus.map(sm8750irq::tlmm::kBase, zhiyuusb::usbssPins))
         gBus.take(sm8750tlmm::i2cTiming(sm8750i2c::kStandardModeNs));
     const int ret = gBus.taken ? sequence() : kErrNoDev;
     IOLockUnlock(lock);

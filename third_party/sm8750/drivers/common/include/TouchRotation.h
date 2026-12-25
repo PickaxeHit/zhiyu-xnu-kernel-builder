@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
 /* Copyright (c) 2026, Leo Zhang. All rights reserved. */
 /* Origin: lenzhang/UniXNU-xiaomipad8pro@3365412ecd7bfe63fd7a7c83e309a25c8bec6119 (relaxed atomics on cross-thread requested angle) */
-/* The touch screen's coordinates under a display rotation: what ErhaiTouch applies to each contact before its HID report.
+/* The touch screen's coordinates under a display rotation: what ZhiyuTouch applies to each contact before its HID report.
  * Header only, C and C++, integer only, no C library (kernel code, -mgeneral-regs-only).
  *
  * The rotation is the one CoreGraphics reports for the panel's display, CGDisplayRotation() (the public CGDisplayConfiguration.h:
  * "the rotation angle of a display in degrees clockwise. A display rotation of 90 degrees implies the display is rotated clockwise
  * 90 degrees, such that what was the physical bottom of the display is now the left side, and what was the physical top is now the
- * right side"). Its source is sm8750-rotated, which reads it back after every change (it never tells ErhaiTouch a rotation that was
+ * right side"). Its source is sm8750-rotated, which reads it back after every change (it never tells ZhiyuTouch a rotation that was
  * only asked for).
  *
- * Panel coordinates are ErhaiTouch's own (TouchMatrix.h): x 0..w-1 left to right, y 0..h-1 top to bottom, the panel's top edge being
+ * Panel coordinates are ZhiyuTouch's own (TouchMatrix.h): x 0..w-1 left to right, y 0..h-1 top to bottom, the panel's top edge being
  * the framebuffer's first row (the edge that is up with the keyboard cover docked: SensorsPolicy.h's PS_EDGE_TOP). The result is the
  * contact in the rotated desktop, w x h at 0 and 180 degrees, h x w at 90 and 270; the HID report scales x over (width - 1) and y over
  * (height - 1) of that size (TouchHid.h tabletReport), and macOS stretches an absolute pointer's logical range over the display:
@@ -30,9 +30,9 @@
 extern "C" {
 #endif
 
-/* The names ErhaiTouch publishes (docs/drivers/sensors.md section 5a, "ErhaiTouch"). */
-#define PAT_FUNCTION "ErhaiTouchRotation"        /* callPlatformFunction: param1 = degrees (uintptr_t), param2 = the caller (C string) */
-#define PAT_PROPERTY "erhai-touch-rotation"      /* setProperties (root or the console user): 0, 90, 180, 270; also published */
+/* The names ZhiyuTouch publishes (docs/drivers/sensors.md section 5a, "ZhiyuTouch"). */
+#define PAT_FUNCTION "ZhiyuTouchRotation"        /* callPlatformFunction: param1 = degrees (uintptr_t), param2 = the caller (C string) */
+#define PAT_PROPERTY "zhiyu-touch-rotation"      /* setProperties (root or the console user): 0, 90, 180, 270; also published */
 
 typedef struct {
     int32_t x, y;                 /* the contact in the rotated desktop */
@@ -95,7 +95,7 @@ static inline PatPoint pat_unrotate(uint32_t degrees, int32_t dx, int32_t dy, in
     return p;
 }
 
-/* The rotation ErhaiTouch's thread uses. requested is written by callPlatformFunction / setProperties (any thread, one aligned 32-bit
+/* The rotation ZhiyuTouch's thread uses. requested is written by callPlatformFunction / setProperties (any thread, one aligned 32-bit
  * store), shown only by the frame thread: pat_latch at each contact's report, with down = 1 for the touch-down. */
 typedef struct {
     volatile uint32_t requested;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Event-driven UCSI observation wake slot and change tracker shared between ErhaiPower and Sm8750UsbHost, and the USB-C presence
-// word ErhaiPower publishes for Sm8750Dwc3.
+// Event-driven UCSI observation wake slot and change tracker shared between ZhiyuPower and Sm8750UsbHost, and the USB-C presence
+// word ZhiyuPower publishes for Sm8750Dwc3.
 #pragma once
 #include <stdint.h>
 #ifdef KERNEL
@@ -9,14 +9,14 @@
 #include <kern/sched_prim.h>
 #endif
 
-namespace erhaipower {
+namespace zhiyupower {
 
-// The port as UCSI last confirmed it, in one word ErhaiPower's worker alone writes (UsbcPort, on IOResources as kResource): bits 1:0
+// The port as UCSI last confirmed it, in one word ZhiyuPower's worker alone writes (UsbcPort, on IOResources as kResource): bits 1:0
 // the state, bits 31:2 the detaches, each a port read empty after a partner or after not knowing. Known: a committed connector status
 // stands (no failure, link change or change indication since). Sm8750Dwc3 ends its session at a detach, as Linux's dwc3-qcom does
 // when the role leaves device; a refresh or a repeated status changes nothing.
 struct UsbcPresence {
-    static constexpr const char *kResource = "ErhaiUsbcPresence";
+    static constexpr const char *kResource = "ZhiyuUsbcPresence";
     static constexpr uint32_t kUnknown = 0, kEmpty = 1, kPartner = 2;
 
     static uint32_t next(uint32_t word, bool known, bool connected)
@@ -33,7 +33,7 @@ struct UsbcPort {
     volatile uint32_t *volatile waiter;   // Sm8750Dwc3's wake-up word: moved and woken after each change of `word`
 
 #ifdef KERNEL
-    // Published once ErhaiPower's worker runs, for the rest of the boot; null until then, and without ErhaiPower.
+    // Published once ZhiyuPower's worker runs, for the rest of the boot; null until then, and without ZhiyuPower.
     static UsbcPort *find()
     {
         static UsbcPort *published;
@@ -118,4 +118,4 @@ struct UsbcWakeSlot {
     }
 };
 
-}  // namespace erhaipower
+}  // namespace zhiyupower

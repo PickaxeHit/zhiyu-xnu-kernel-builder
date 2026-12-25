@@ -5,7 +5,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-using namespace erhaipower;
+using namespace zhiyupower;
 
 static PbmState makeBattery(int32_t vbatUv, int32_t dischargeUa, bool online,
                             int32_t vbusUv = 0, int32_t ibusUa = 0, uint32_t adapterType = 0) {

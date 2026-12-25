@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Lenovo TB378FC (zhiyu) WCN7860 firmware store: loads directly from ZHYB /chosen/memory-map/GpuAddon
 // at boot (zero userspace firmware daemon), while preserving the setProperties upload path as fallback.
-#include "ErhaiWifiBoard.h"
+#include "ZhiyuWifiBoard.h"
 #include "WifiFirmware.h"
 #include "WifiSha256.h"
 #include "ZhiyuFwAddon.h"
@@ -16,8 +16,8 @@ struct FirmwareFile {
     uint32_t size;
     uint8_t digest[32];
 };
-constexpr FirmwareFile files[] = {ERHAI_WIFI_IMAGES};
-constexpr FirmwareFile modelFiles[] = {ERHAI_WIFI_MODEL_IMAGES};
+constexpr FirmwareFile files[] = {ZHIYU_WIFI_IMAGES};
+constexpr FirmwareFile modelFiles[] = {ZHIYU_WIFI_MODEL_IMAGES};
 
 bool pinned(const FirmwareFile &file, const uint8_t digest[32])
 {
@@ -30,7 +30,7 @@ bool pinned(const FirmwareFile &file, const uint8_t digest[32])
 OSDictionary *images;
 } // namespace
 
-IOReturn erhai_wifi_load_addon_firmware()
+IOReturn zhiyu_wifi_load_addon_firmware()
 {
     if (__atomic_load_n(&images, __ATOMIC_ACQUIRE)) return kIOReturnExclusiveAccess;
     constexpr size_t count = sizeof(files) / sizeof(files[0]);
@@ -76,7 +76,7 @@ IOReturn erhai_wifi_load_addon_firmware()
     return kIOReturnSuccess;
 }
 
-IOReturn erhai_wifi_accept_firmware(OSData *&upload, OSDictionary *input, uint64_t offset, bool *complete)
+IOReturn zhiyu_wifi_accept_firmware(OSData *&upload, OSDictionary *input, uint64_t offset, bool *complete)
 {
     *complete = false;
     if (!input) return kIOReturnBadArgument;
@@ -140,7 +140,7 @@ IOReturn erhai_wifi_accept_firmware(OSData *&upload, OSDictionary *input, uint64
     return kIOReturnSuccess;
 }
 
-void erhai_wifi_release_firmware()
+void zhiyu_wifi_release_firmware()
 {
     OSDictionary *input = __atomic_exchange_n(&images, nullptr, __ATOMIC_ACQ_REL);
     if (input) input->release();

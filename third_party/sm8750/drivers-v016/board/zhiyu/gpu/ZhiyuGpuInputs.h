@@ -35,7 +35,7 @@
 #define SM8750_GPU_SOC_ID 639u  // boot DT qcom,msm-id 0x100027f (C.34 selected base); OPD2413 C.28 live DT also lists 618
 #define SM8750_GPU_SOC_IDS {618u, 639u}  // live DT qcom,msm-id SoCs
 #define SM8750_GPU_SOC_IDS_TEXT "618/639"
-#define SM8750_GPU_ZAP_FIRMWARE "qcom/sm8750/erhai/gen80000_zap.mbn"  // boot DT zap-shader firmware-name
+#define SM8750_GPU_ZAP_FIRMWARE "qcom/sm8750/zhiyu/gen80000_zap.mbn"  // boot DT zap-shader firmware-name
 #define SM8750_GPU_WINDOW_RSC_DRV2 {0x16520000ULL, 0x10000ULL}  // live DT apps_rsc reg drv-2
 #define SM8750_GPU_WINDOW_AOSS_MSGRAM {0xc300000ULL, 0x400ULL}  // live DT aoss_qmp reg (message RAM)
 #define SM8750_GPU_WINDOW_IPCC {0x406000ULL, 0x1000ULL}  // live DT ipcc_mproc reg
