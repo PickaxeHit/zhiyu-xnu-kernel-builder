@@ -1,0 +1,206 @@
+name: Build & Release zhiyu-macos
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      build_kernel:
+        description: "Also build open-source XNU kernel.macho (uses build-kernel.yml)"
+        required: false
+        type: boolean
+        default: false
+      kernel_runner:
+        description: "Runner for kernel build"
+        required: false
+        type: choice
+        default: "ubuntu-latest"
+        options:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-15
+          - macos-14
+          - macos-15-intel
+      version:
+        description: "Release/manifest version label (defaults to VERSION or tag)"
+        required: false
+        type: string
+        default: "26C62"
+      xnu_ref:
+        description: "Branch, tag, or commit SHA in PickaxeHit/xnu-zhiyu"
+        required: false
+        type: string
+        default: "zhiyu-12377.121.6"
+      publish_release:
+        description: "Publish GitHub Release (always true for v* tags)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zhiyu-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-build-shim:
+    name: Validate scripts, tests & build bare-metal shim
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install host build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            clang lld llvm make g++ python3 zstd device-tree-compiler
+
+      - name: Verify Python syntax & CLI entrypoints
+        run: |
+          set -euo pipefail
+          python3 -m compileall -q tools image boot/adt
+          python3 tools/build-kernel-ci.py --self-test
+          python3 tools/assemble-local.py --help >/dev/null
+          python3 tools/extract-zuxos-fw.py --help >/dev/null
+          python3 tools/build-zhiyu.py --help >/dev/null
+          python3 tools/build-rootfs.py --help >/dev/null
+
+      - name: Build bare-metal zhiyu-xnu-shim & run unit tests
+        run: |
+          set -euo pipefail
+          make -C shim all test
+          ls -lh out/zhiyu-xnu-shim.bin
+
+      - name: Run driver host unit tests
+        run: |
+          set -euo pipefail
+          make -C drivers test
+
+      - name: Upload shim binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyu-shim
+          path: |
+            out/zhiyu-xnu-shim.bin
+          if-no-files-found: error
+          retention-days: 30
+
+  kernel:
+    name: Build XNU kernel.macho
+    if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.build_kernel) }}
+    uses: ./.github/workflows/build-kernel.yml
+    with:
+      runner: ${{ inputs.kernel_runner || 'ubuntu-latest' }}
+      version: ${{ inputs.version || '26C62' }}
+      xnu_ref: ${{ inputs.xnu_ref || 'zhiyu-12377.121.6' }}
+    secrets: inherit
+
+  package-and-release:
+    name: Package single-repo release bundle
+    needs: [validate-and-build-shim, kernel]
+    if: ${{ !cancelled() && needs.validate-and-build-shim.result == 'success' && (needs.kernel.result == 'success' || needs.kernel.result == 'skipped') && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install zstd
+        run: |
+          set -euo pipefail
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends zstd
+          fi
+
+      - name: Download shim artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: zhiyu-shim
+          path: dist/out
+
+      - name: Download kernel artifact (when built)
+        if: needs.kernel.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: zhiyu-kernel-${{ inputs.version || '26C62' }}
+          path: dist/kernel
+
+      - name: Assemble open-source release bundle
+        id: bundle
+        env:
+          INPUT_VER: ${{ inputs.version }}
+          HAS_KERNEL: ${{ needs.kernel.result == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_VER="$(tr -d '[:space:]' < VERSION)"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            LABEL="${TAG}"
+          else
+            TAG="v${BASE_VER}-${GITHUB_SHA::8}"
+            LABEL="${BASE_VER}-${GITHUB_SHA::8}"
+          fi
+          STAGE="stage/zhiyu-macos-${LABEL}"
+          mkdir -p "${STAGE}"
+
+          cp -a VERSION README.md boards boot docs drivers image kernel patches pins shim third_party tools "${STAGE}/"
+          mkdir -p "${STAGE}/out"
+          cp -a dist/out/zhiyu-xnu-shim.bin "${STAGE}/out/"
+
+          if [[ "${HAS_KERNEL}" == "true" && -f dist/kernel/kernel.macho ]]; then
+            mkdir -p "${STAGE}/prebuilt/kernel"
+            cp -a dist/kernel/kernel.macho dist/kernel/kernel.macho.sha256 dist/kernel/kernel-manifest.json "${STAGE}/prebuilt/kernel/"
+          fi
+
+          # Strip caches/temp files; guarantee no secrets or Apple/Lenovo binaries ship.
+          find "${STAGE}" \( -name '__pycache__' -o -name '*.pyc' -o -name '.DS_Store' \) -exec rm -rf {} +
+
+          mkdir -p release
+          TARBALL="release/zhiyu-macos-${LABEL}.tar.zst"
+          tar --sort=name --mtime='UTC 1970-01-01' -C stage -cf - "zhiyu-macos-${LABEL}" | zstd -19 -T0 -o "${TARBALL}"
+          (cd release && sha256sum "zhiyu-macos-${LABEL}.tar.zst" > sha256sums.txt)
+          ls -lh release/
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyu-macos-bundle-${{ steps.bundle.outputs.tag }}
+          path: |
+            release/zhiyu-macos-*.tar.zst
+            release/sha256sums.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.bundle.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release/* --clobber
+          else
+            gh release create "${TAG}" release/* \
+              --title "zhiyu-macos ${TAG}" \
+              --generate-notes
+          fi

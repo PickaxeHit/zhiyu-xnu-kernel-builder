@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+oplus_bl_ic_ktz8868.h -text -whitespace
+display_brightness_config_P_D.xml -text

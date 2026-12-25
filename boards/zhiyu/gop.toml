@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# NativeGopDisplay nub for Lenovo TB378FC ("zhiyu") CSOT NT36526 panel on ABL splash framebuffer.
+[arm-io.gop-display.string]
+compatible = "paravirtualizedgraphics,gpu"
+framebuffer-format = "x8r8g8b8"
+
+[arm-io.gop-display.u32]
+native-gop-display = 1
+framebuffer-width = 3504
+framebuffer-height = 2190
+framebuffer-stride = 14016
+panel-width-mm = 239
+panel-height-mm = 149
+
+[arm-io.gop-display.u64]
+framebuffer-base = 0xfc800000
+framebuffer-size = 0x2b00000

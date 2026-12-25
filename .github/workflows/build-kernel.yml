@@ -39,9 +39,32 @@ on:
         required: false
         type: string
         default: ""
-  push:
-    tags:
-      - "v*"
+  workflow_call:
+    inputs:
+      runner:
+        required: false
+        type: string
+        default: "ubuntu-latest"
+      version:
+        required: false
+        type: string
+        default: "26C62"
+      xnu_ref:
+        required: false
+        type: string
+        default: "zhiyu-12377.121.6"
+      clean_cache:
+        required: false
+        type: boolean
+        default: false
+      kdk_url:
+        required: false
+        type: string
+        default: ""
+      ios_sdk_url:
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write

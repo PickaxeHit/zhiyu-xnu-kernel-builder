@@ -1,0 +1,28 @@
+{
+  "copyright": "Copyright © 2026 UniXNU contributors; Copyright © 2026 Leo Zhang; Copyright © 2026 NativeAdreno contributors",
+  "name": "ErhaiAdsp",
+  "bundle": "org.erhai.driver.ErhaiAdsp",
+  "version": "1.0.0",
+  "objects": "@OUT@/native-kexts/ErhaiAdsp/objects.json",
+  "start": "_native_kext_start",
+  "stop": "_native_kext_stop",
+  "libraries": {
+    "com.apple.kpi.bsd": "18.0.0",
+    "com.apple.kpi.iokit": "18.0.0",
+    "com.apple.kpi.libkern": "18.0.0",
+    "com.apple.kpi.mach": "18.0.0",
+    "com.apple.kpi.private": "18.0.0",
+    "com.apple.kpi.unsupported": "18.0.0",
+    "org.erhai.driver.NativeUfs": "1.0.0",
+    "org.erhai.driver.Sm8750Gpu": "1.0.0"
+  },
+  "personalities": {
+    "ErhaiAdsp": {
+      "CFBundleIdentifier": "org.erhai.driver.ErhaiAdsp",
+      "IOClass": "ErhaiAdsp",
+      "IOProviderClass": "IOPlatformExpertDevice",
+      "IOProbeScore": 100,
+      "IOMatchCategory": "ErhaiAdsp"
+    }
+  }
+}

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+[builder]
+url = "https://github.com/Droid-VM/macOS-DroidVM.git"
+commit = "854aac22da246ae8ddacf253e19ad9b04c37d2dd"
+
+# The local tag of tools/build-support/Dockerfile: its suffix is the first 16 hex digits
+# of the file's SHA-256, so a changed recipe builds a new image. Change both together.
+[container]
+image = "erhai-macos-build:72bd104aabefd5bd"
+registry = "ghcr.io/yzddmr6/erhai-macos-build"
+
+[kdk]
+url = "https://download.developer.apple.com/Developer_Tools/Kernel_Debug_Kit_26.5.2_build_25F84/Kernel_Debug_Kit_26.5.2_build_25F84.dmg"
+filename = "Kernel_Debug_Kit_26.5.2_build_25F84.dmg"
+sha256 = "faef4393becf65c88a2791770904909babf1826d23d2ea478bf878a6417851ab"
+
+[sdk]
+url = "https://developer.apple.com/download/all/?q=Xcode%2026.5"
+directory = "iPhoneOS26.5.sdk"
+settings_sha256 = "6d01ffc01efe09ccb1bbaf5e90a96a34b07bfe049ee77e7352303984193f83f0"
+
+[mac_sdk]
+url = "https://developer.apple.com/download/all/?q=Xcode%2026.1"
+directory = "MacOSX26.1.sdk"
+settings_sha256 = "5129596158c8ed65953feb9f40eac98e74c8e4fcf5acb5629a0642f3f65663ff"
+
+[desktop_collection]
+build = "26C62"
+member = "kernelcache.release.mac17j"
+sha256 = "7e467fe71f477b9ccdb9aa6381f0531cf604d407d7df9cbdf69d4e95937b109e"
+
+# The released Ubuntu setup boot image (Android v2). Its Linux Image, DTB and firmware start the installer
+# environment, whose modules are built from `source` at `commit` with the configuration the Image carries; the
+# DTB, with the splash reservation, is the bootloader DTB of the macOS boot images. Release assets of a version
+# stay published.
+[linux_boot]
+url = "https://github.com/yzddmr6/onepluspad-2pro-mainline/releases/download/v1.0.2/ubuntu-pad2pro-v1.0.2-setup-boot.img"
+filename = "ubuntu-pad2pro-v1.0.2-setup-boot.img"
+sha256 = "15ddb7e3c7615cafed99f76894657b677ddb45bd6de913894af14be742d2725d"
+tag = "erhai-v1.0.2"
+source = "https://github.com/yzddmr6/linux-sm8750.git"
+commit = "e87020348141086978e542fcd9661fbf4359e82a"
+image_sha256 = "ff04c30d0612921b7e588c7cfcd9ab80f10223b52780b5b43ff06ea19ae018f8"
+dtb_sha256 = "589c53702c3e15bef08a018f46ac177aa5f84331dab1a917c2d285a52f7c4668"
+
+# Offsets from the linked kernel collection base.
+[mac17j_segments]
+__TEXT = 0x4000
+__DATA_CONST = 0xdc4000
+__LASTDATA_CONST = 0xf3c000
+__TEXT_EXEC = 0x4a1c000
+__KLD = 0x54a8000
+__LAST = 0x54b8000
+__KLDDATA = 0x58b0000
+__DATA = 0x58b8000
+__BOOTDATA = 0x5a2c000
+__PRELINK_TEXT = 0x54c4000
+__PRELINK_DATA = 0x5b10000
+__PRELINK_INFO = 0x5b14000
+__PLK_TEXT_EXEC = 0x5b18000
+__PLK_DATA_CONST = 0x5b1c000
+__PLK_LLVM_COV = 0x5b20000
+__PLK_LINKEDIT = 0x5b24000
+__LINKINFO = 0x5d48000
+
+[mesa]
+url = "https://gitlab.freedesktop.org/mesa/mesa.git"
+commit = "5595ee94083734fd7d065b17fe5495110f9cbfe1"

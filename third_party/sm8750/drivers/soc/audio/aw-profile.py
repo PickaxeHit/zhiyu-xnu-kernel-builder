@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+"""Decode model profiles from the stock Awinic ACF v1 directory."""
+import hashlib
+from pathlib import Path
+import struct
+import sys
+import tomllib
+
+repo = Path(__file__).resolve().parents[3]
+name = 'aw88261_acf.bin'
+pin = next(p for p in tomllib.loads((repo/'pins/audio.lock.toml').read_text())['file'] if p['name']==name)
+data = (repo/'firmware/vendor/erhai/audio'/name).read_bytes()
+if hashlib.sha256(data).hexdigest() != pin['sha256']:
+    raise ValueError('unexpected ACF digest')
+size, count, start, version = struct.unpack_from('<4I',data,52)
+if int.from_bytes(data[:4],'little')!=0x0a15f908 or version!=1 or size!=count*64 or start+size>len(data):
+    raise ValueError('unsupported ACF directory')
+profiles = {}
+for i in range(count):
+    channel, _, _, profile, kind, length, offset, _ = struct.unpack_from('<4H4I',data,start+i*64+20)
+    if kind!=4 or profile!=0:
+        continue
+    n, = struct.unpack_from('<I',data,offset+60)
+    if 64+4*n!=length or offset+length>len(data) or channel in profiles:
+        raise ValueError('invalid register payload')
+    regs = list(struct.iter_unpack('<2H',data[offset+64:offset+length]))
+    if any(reg>=0x70 for reg,_ in regs):
+        raise ValueError('preset contains a test/efuse register')
+    profiles[channel]=regs
+if set(profiles)!=set(range(8)) or len(set(map(len,profiles.values())))!=1:
+    raise ValueError('incomplete music profiles')
+rows = [', '.join(f'{{0x{r:02x},0x{v:04x}}}' for r,v in profiles[ch]) for ch in range(8)]
+Path(sys.argv[1]).write_text('// SPDX-License-Identifier: LicenseRef-OnePlus-C34-Stock\n'
+    'static const struct { unsigned short reg, value; } profile[8]['+str(len(profiles[0]))+'] = {\n'
+    +''.join('    {'+r+'},\n' for r in rows)+'};\n')

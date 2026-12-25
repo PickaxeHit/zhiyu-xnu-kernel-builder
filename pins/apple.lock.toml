@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# Apple inputs of the macOS images, pinned: written by tools/fetch-inputs.py (pin: geometry from Apple's server;
+# fetch: a hash not yet pinned is recorded at the first download, a pinned one is enforced). Apple's files are
+# never part of this repository; only their names, places and digests are.
+#
+# [source.BUILD]  one restore IPSW: its URL, size and the server's whole-file SHA-256 (x-amz-meta-digest-sha256,
+#                 not checked: only members are downloaded), the BuildManifest identity the members come from.
+# [[member]]      one ZIP entry of a source: file (the local name in CACHE/BUILD/), path (the entry), header (its
+#                 local header offset), method (0 stored, 8 deflated), compressed/bytes, crc32, sha256 of the
+#                 content (inflated when deflated). sha256_also names who else recorded the same digest.
+#                 An Apple Encrypted Archive also pins the decrypted image (plain, plain_bytes, plain_sha256) and
+#                 the SHA-256 of the FCS key file its metadata URL served (fcs_key_sha256).
+
+[source."26C62"]
+url = "https://updates.cdn-apple.com/2026FallFCS/4686dae0-e307-41d0-91de-505318423d84/UniversalMac_27.3_26C62_Restore.ipsw"
+bytes = 25967679363
+server_sha256 = "4a7db30fe135832b8955753c21722894324640f6cf772a5cb7522cda31d9cb87"
+product = "macOS 27.3"
+build = "26C62"
+identity = "k114cap"
+chip_id = 24656
+board_id = 4
+components = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache", "Cryptex1,AppTrustCache", "SystemVolume", "Cryptex1,SystemVolume", "Cryptex1,AppVolume", "OS", "Cryptex1,SystemOS", "Cryptex1,AppOS"]
+extra = ["BuildManifest.plist", "Restore.plist"]
+
+# Cryptex1,AppVolume
+[[member]]
+file = "141-78526-089.dmg.root_hash"
+source = "26C62"
+component = "Cryptex1,AppVolume"
+path = "Firmware/141-78526-089.dmg.root_hash"
+header = 24177761542
+method = 8
+compressed = 68
+bytes = 229
+crc32 = "38d0f339"
+sha256 = "ef0f0aafe1742d9fc8c09aac0ca5eae8d6e7be0e7018489a973067b2489480b6"
+
+# Cryptex1,SystemVolume
+[[member]]
+file = "141-78703-088.dmg.aea.root_hash"
+source = "26C62"
+component = "Cryptex1,SystemVolume"
+path = "Firmware/141-78703-088.dmg.aea.root_hash"
+header = 24178817052
+method = 8
+compressed = 69
+bytes = 229
+crc32 = "91b4817a"
+sha256 = "48792b2e9714d44c33e0ea20aea60d609b3f5751bd74dda0aa71e18ed7a41e09"
+
+# SystemVolume
+[[member]]
+file = "141-78788-086.dmg.aea.root_hash"
+source = "26C62"
+component = "SystemVolume"
+path = "Firmware/141-78788-086.dmg.aea.root_hash"
+header = 24257240093
+method = 8
+compressed = 141
+bytes = 229
+crc32 = "cfb1405e"
+sha256 = "9288784f67e0b2d974f54cc41fd9f6647f3dc57dcb437d9c30062f975b7213f3"
+
+# Restore.plist
+[[member]]
+file = "Restore.plist"
+source = "26C62"
+component = "Restore.plist"
+path = "Restore.plist"
+header = 25512139542
+method = 8
+compressed = 1736
+bytes = 26467
+crc32 = "4bb9f265"
+sha256 = "a6d5d5bed515d1037f5da160c7c6bc26f703940f91215404379fc3dfe1012e3b"
+
+# Cryptex1,AppTrustCache
+[[member]]
+file = "141-78526-089.dmg.trustcache"
+source = "26C62"
+component = "Cryptex1,AppTrustCache"
+path = "Firmware/141-78526-089.dmg.trustcache"
+header = 24177761676
+method = 8
+compressed = 2001
+bytes = 2135
+crc32 = "e99d4701"
+sha256 = "b74bfb096b4a4cdcaed2cfdbcad1a52a5c52e51fff1c3a4afe25a98a6d66fd64"
+
+# Cryptex1,SystemTrustCache
+[[member]]
+file = "141-78703-088.dmg.aea.trustcache"
+source = "26C62"
+component = "Cryptex1,SystemTrustCache"
+path = "Firmware/141-78703-088.dmg.aea.trustcache"
+header = 24178817191
+method = 8
+compressed = 3202
+bytes = 3503
+crc32 = "91a46c52"
+sha256 = "4ec3d016f52495a24994f192e4b0a7e64dad2272f33e424175135b6187de5148"
+
+# DeviceTree
+[[member]]
+file = "DeviceTree.k114cap.im4p"
+source = "26C62"
+component = "DeviceTree"
+path = "Firmware/all_flash/DeviceTree.k114cap.im4p"
+header = 24381291443
+method = 8
+compressed = 104959
+bytes = 106627
+crc32 = "232d2bb6"
+sha256 = "0b222bf170e47e5ca415c5fea244e524e9a427cd2a4436d50e4ba75b18f16c57"
+
+# StaticTrustCache
+[[member]]
+file = "141-78788-086.dmg.aea.trustcache"
+source = "26C62"
+component = "StaticTrustCache"
+path = "Firmware/141-78788-086.dmg.aea.trustcache"
+header = 24257240304
+method = 8
+compressed = 400441
+bytes = 445897
+crc32 = "47b66681"
+sha256 = "d81cc8b4860ba40e8d85974235b0dacdacd48a5834d38edda70a29396e6e70de"
+
+# BuildManifest.plist
+[[member]]
+file = "BuildManifest.plist"
+source = "26C62"
+component = "BuildManifest.plist"
+path = "BuildManifest.plist"
+header = 24163685926
+method = 8
+compressed = 1811947
+bytes = 36512381
+crc32 = "770431ae"
+sha256 = "3b4eb8111d79281024be86734bc0c92b6dffd9a7145017507db318837be50a50"
+
+# KernelCache
+[[member]]
+file = "kernelcache.release.mac17j"
+source = "26C62"
+component = "KernelCache"
+path = "kernelcache.release.mac17j"
+header = 25847694359
+method = 8
+compressed = 32697252
+bytes = 32747292
+crc32 = "6a6cedc6"
+sha256 = "05a8017b5cdc690daa491593dcd1bc8097126402cdfd1e3aad91c768b89a545e"
+
+# Cryptex1,AppOS
+[[member]]
+file = "141-78526-089.dmg"
+source = "26C62"
+component = "Cryptex1,AppOS"
+path = "141-78526-089.dmg"
+header = 1308622899
+method = 8
+compressed = 33559161
+bytes = 54525952
+crc32 = "7ff29e97"
+sha256 = "39d84bfdfb7ed778ee7e9b3340a20b2dbfe4bb4c9c092d47d0f5ffa9931b479e"
+
+# Cryptex1,SystemOS
+[[member]]
+file = "141-78703-088.dmg.aea"
+source = "26C62"
+component = "Cryptex1,SystemOS"
+path = "141-78703-088.dmg.aea"
+header = 2309093732
+method = 0
+compressed = 2483027968
+bytes = 2483027968
+crc32 = "19aa9b24"
+sha256 = "08fdfd82de31c05d2742b496a0c2e2e43cae28999e8e81800280287ed9e4d2f8"
+plain = "141-78703-088.dmg"
+plain_bytes = 2929721344
+plain_sha256 = "f256a51d353572172d90366446f569b75ea23dd31b61453a086154e588c4a97c"
+fcs_key_sha256 = "dc44ffd82843b7b6152a7b6011ed8b70da6817850a080b667819c6374fbff46b"
+
+# OS
+[[member]]
+file = "141-78788-086.dmg.aea"
+source = "26C62"
+component = "OS"
+path = "141-78788-086.dmg.aea"
+header = 12886976838
+method = 0
+compressed = 11274289152
+bytes = 11274289152
+crc32 = "82b9829b"
+sha256 = "c61583bb370731162b5e81dc0afd7c7d00f7109e0937867af5d73c60a6873ee9"
+plain = "141-78788-086.dmg"
+plain_bytes = 14384365568
+plain_sha256 = "09751f838c922bc2fcd0f96263691e4e65935b12cc21255aabd0ed82421cc6db"
+fcs_key_sha256 = "dc44ffd82843b7b6152a7b6011ed8b70da6817850a080b667819c6374fbff46b"

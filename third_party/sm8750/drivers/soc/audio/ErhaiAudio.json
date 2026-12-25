@@ -1,0 +1,28 @@
+{
+  "copyright": "Copyright © 2026 Leo Zhang; Copyright © 2026 UniXNU contributors; Copyright © 2023 awinic Technology CO., LTD; Copyright © 2018–2021 The Linux Foundation; Copyright © 2022–2023 Qualcomm Innovation Center, Inc.; Copyright © 2023 Linaro Limited",
+  "name": "ErhaiAudio",
+  "bundle": "org.erhai.driver.ErhaiAudio",
+  "version": "1.0.0",
+  "objects": "@OUT@/native-kexts/ErhaiAudio/objects.json",
+  "start": "_native_kext_start",
+  "stop": "_native_kext_stop",
+  "libraries": {
+    "com.apple.kpi.bsd": "18.0.0",
+    "com.apple.kpi.iokit": "18.0.0",
+    "com.apple.kpi.libkern": "18.0.0",
+    "com.apple.kpi.mach": "18.0.0",
+    "com.apple.kpi.private": "18.0.0",
+    "com.apple.kpi.unsupported": "18.0.0",
+    "org.erhai.driver.ARMPlatformStandIn": "1.0.0",
+    "org.erhai.driver.ErhaiAdsp": "1.0.0"
+  },
+  "personalities": {
+    "ErhaiAudio": {
+      "CFBundleIdentifier": "org.erhai.driver.ErhaiAudio",
+      "IOClass": "ErhaiAudio",
+      "IOProviderClass": "ErhaiAdsp",
+      "IOProbeScore": 100,
+      "IOMatchCategory": "ErhaiAudio"
+    }
+  }
+}

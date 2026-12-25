@@ -1,0 +1,591 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# Single source of truth for Lenovo Xiaoxin Pad Pro GT 13 (TB378FC / "zhiyu", Qualcomm SM8750P).
+# Hardware facts verified against /nosnap/zhiyu-linux-project/linux-zhiyu-7.4-final,
+# /nosnap/zhiyu-linux-project/linux-kernel-zhiyu-7.4-final, and stock rawprogram0.xml.
+
+variants = []
+
+[board]
+name = "zhiyu"
+model = "Lenovo TB378FC"
+soc = "SM8750P"
+msm_id = [0x27f, 0x20000]
+gpu_chip_id = 0xffff44050001 # Adreno 830v1 (qcom,adreno-gmu-830.1)
+
+[payload.adt]
+chip_id = "6050"
+unique_chip_id = "required"
+packed_data_ramdisk = true
+owned_memory_size = "0x200000000" # Build-time placeholder (<=8 GiB, 2 MiB step); overwritten at boot by zhiyu-xnu-shim from ABL live FDT
+owned_memory_excluded_ranges = 64
+owned_memory_outside_ranges = 128
+
+[adt.root.string]
+model = "Mac17,11"
+target-type = "K114c"
+target-sub-type = "K114cAP"
+compatible = "K114cAP"
+
+[adt.chosen.string]
+osenvironment = "main"
+crypto-hash-method = "sha2-384"
+owner-preboot-uuid = "0BAB6062-B9B4-4F63-BA6D-B774C1509568"
+boot-uuid = "8748FE31-7E7F-4BFA-A7E2-7A4F5E14D0F6"
+
+[adt.chosen.u32]
+board-id = 4
+security-domain = 1
+kernel-ctrr-to-be-enabled = 0
+display-scale = 2
+
+[adt.chosen.bytes]
+boot-manifest-hash = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+syscfg-v2-data = "ffffffffffffffffffffffffffffffffffffffffffffffff"
+mac-address-wifi0 = "025049414e01"
+
+[adt.chosen.asmb.u64]
+lp-sip0 = 2
+
+[adt.chosen.asmb.u32]
+lp-sip1 = 1
+
+[adt.defaults.u32]
+sleep-disabled = 1
+vmm-present = 0
+no-effaceable-storage = 1
+
+[adt.product.u32]
+udid-version = 2
+
+[adt.product.string]
+product-name = "Lenovo Xiaoxin Pad Pro GT 13"
+product-soc-name = "Snapdragon 8 Elite"
+fdr-product-type = "Mac17,11"
+sub-product-type = "Mac17,11"
+
+[boot]
+# Android v4 boot partition geometry (matches linux-zhiyu mkbootimg)
+boot_bytes = 0x6000000 # 96 MiB
+pagesize = 4096
+os_version = "15"
+os_patch = "2025-06-05"
+
+# M1 bring-up kernel command line: verbose GOP + ramoops pstore-console (0xa3500000, 2 MiB, matches lenovo-zhiyu.dtb)
+# + 8-core SMP + SM8750 USB-C device/net + auto-reboot straight to fastboot after 30s.
+m1_kernel_args = [
+    "-v",
+    "pstore-console=0xa3500000",
+    "pstore-console-size=0x200000",
+    "sheng-smp=1",
+    "droidvm-timebase-hz=24000000",
+    "sm8750-usb=2",
+    "sm8750-usb-net=1",
+    "sm8750-usb-net-txflow=1",
+    "sm8750-gpu=0",
+    "native-ufs-root=1",
+    "erhai-reset-to=bootloader",
+    "erhai-reset-after=30",
+]
+
+# M2 desktop bring-up kernel command line (boots APFS System+Data+Project with GOP display).
+# Enable sm8750-gpu=1 once Lenovo gen80000_zap.mbn digest + Adreno 830v1 Turnip build are active.
+# M2 macOS 27.3 desktop bring-up kernel command line (matches onepluspad-2pro-macos desktop args,
+# board-neutral safe subset with GOP framebuffer + USB-C shell/net/HID + persistent UFS APFS root).
+m2_kernel_args = [
+    "pstore-console=0xa3500000",
+    "pstore-console-size=0x200000",
+    "sheng-smp=1",
+    "vm_compressor=4",
+    "sm8750-usb=2",
+    "sm8750-usb-shell=1",
+    "sm8750-usb-hid=1",
+    "droidvm-timebase-hz=24000000",
+    "native-ufs-root=1",
+    "offline-apfs-load=1",
+    "rootauth=0",
+    "sm8750-gpu=2",
+    "sm8750-gpu-user-vm=1",
+    "sm8750-gpu-mem=paged",
+    "sm8750-gpu-mem-ws-reserve-mib=1536",
+    "sm8750-gpu-idle=2",
+    "sm8750-gpu-idle-ddr=3",
+    "sm8750-gpu-cohtest=1",
+    "panic_on_crash_disabled=1",
+    "acm_fastsim=1",
+    "data-persist=2",
+    "stdio-log=apfs_boot_util",
+    "native-gop-display-builtin=1",
+    "native-gop-display-shot=1",
+    "project-image=1",
+    "erhai-reset-to=bootloader",
+]
+
+# M3 expanded SM8750 SoC drivers bring-up: M2 + WCN7860 Wi-Fi 7 + WCN7860 Bluetooth +
+# SM8750 Thermal/Policy + CPUIdle + RTC (SDAM 0x60) + PMIC Buttons.
+m3_kernel_args = [
+    "pstore-console=0xa3500000",
+    "pstore-console-size=0x200000",
+    "sheng-smp=1",
+    "vm_compressor=4",
+    "sm8750-usb=2",
+    "sm8750-usb-shell=1",
+    "sm8750-usb-hid=1",
+    "droidvm-timebase-hz=24000000",
+    "native-ufs-root=1",
+    "offline-apfs-load=1",
+    "rootauth=0",
+    "sm8750-gpu=2",
+    "panic_on_crash_disabled=1",
+    "acm_fastsim=1",
+    "data-persist=2",
+    "native-gop-display-builtin=1",
+    "project-image=1",
+    "sm8750-cpuidle=2",
+    "sm8750-rtc=1",
+    "sm8750-rtc-sdam-offset=0x68",
+    "sm8750-wifi=8",
+    "sm8750-wifi-l8status=0",
+    "sm8750-wifi-iova=1",
+    "sm8750-wifi-apple80211=1",
+    "sm8750-wifi-native-boot=1",
+    "sm8750-wifi-phy=3",
+    "sm8750-wifi-sheng=0x7b",
+    "sm8750-wifi-country=CN",
+    "sm8750-bt=1",
+    "bt_pcie_srs=2",
+    "bt-transport-override=3",
+    "sm8750-policy=2",
+    "sm8750-sleep=1",
+    "sm8750-sleep-state=3",
+    "sm8750-sleep-poll=250",
+    "sm8750-llcc-island-live=1",
+    "sm8750-sleep-wake=0x5",
+    "erhai-buttons=1",
+    "zhiyu-backlight=1",
+    "sm8750-dpu=2",
+    "sm8750-dpu-flip=4",
+    "sm8750-dpu-pcc=1",
+    "native-gop-display-flip-lossless=1",
+    "native-gop-display-night-shift=1",
+    "sm8750-sensors=4",
+    "sm8750-sensors-rotate=2",
+    "sm8750-sensors-accel-batch=200",
+    "erhai-reset-to=bootloader",
+]
+
+[desktop]
+# Written to /Library/Preferences/com.apple.keyboardtype.plist ("<PID>-<VID>-0" = 40 ANSI)
+# to bypass Keyboard Setup Assistant:
+#   - Lenovo TB378FC Pogo Keyboard: VID 0x17ef (6127), PID 0x62b2 (25266)
+#   - UniXNU USB gadget keyboard:   VID 0x1af4 (6900), PID 0x5055 (20565)
+keyboard_types = { "25266-6127-0" = 40, "20565-6900-0" = 40 }
+
+[display.panel]
+model = "CSOT NT36526"
+chromaticity = { red = [0.680, 0.320], green = [0.265, 0.690], blue = [0.150, 0.060], white = [0.3127, 0.3290] }
+size_mm = [239, 149]
+active = [3504, 2190]
+reset_gpio = 98 # TLMM 0x62, active-low
+# Verified from panel-novatek-nt36526.c (zhiyu_dsc_cfg + zhiyu_init_sequence):
+# 10 bpc, 8 bpp, slice 876x30, 2 slices/link, PPS MUST be sent before 0x11/0x29 with
+# first_line_bpg_offset=13 and rc_range_params[0].range_max_qp=8.
+dsc = { version = [1, 2], bpc = 10, bpp = 8, slice = [876, 30], slices_per_link = 2, block_prediction = true, first_line_bpg_offset = 13, rc_range_0_max_qp = 8, send_pps_before_sleep_out = true }
+# LP mode DCS init sequence sent on primary DSI (DSI1 in dual-DSI sync) before PPS + 0x11 + 0x29
+on_commands = [
+    [0xff, 0x20], [0xfb, 0x01], [0x78, 0xd3],
+    [0xff, 0x26], [0xfb, 0x01], [0x93, 0xf4], [0x94, 0xee],
+    [0x9a, 0x26, 0x4c, 0x26, 0x26],
+    [0x9b, 0x0f, 0x0f, 0x0f, 0x0f],
+    [0x9c, 0xad, 0x2c, 0xad, 0xad],
+    [0x9d, 0x10, 0x0f, 0x10, 0x10],
+    [0x9e, 0x19, 0x98, 0x19, 0x19],
+    [0xff, 0x23], [0xfb, 0x01], [0x89, 0xa4],
+    [0xff, 0xe0], [0xfb, 0x01], [0xbb, 0x00],
+    [0xff, 0xf0], [0xfb, 0x01], [0xe6, 0x02],
+    [0xff, 0x27], [0xfb, 0x01], [0xd0, 0x33], [0xd1, 0x05], [0xde, 0x41], [0xdf, 0x00],
+    [0xff, 0x25], [0xfb, 0x01], [0x19, 0x1f], [0x1c, 0x10],
+    [0xff, 0x10], [0xfb, 0x01],
+    [0x3b, 0x03, 0xe0, 0x1a, 0x04, 0x04, 0x00, 0x80, 0x36, 0xa1],
+    [0x60, 0x00],
+    [0x90, 0x03, 0x00],
+    [0x91, 0xab, 0xa8, 0x00, 0x1e, 0xd2, 0x00, 0x00, 0x00, 0x03, 0x68, 0x00, 0x0c, 0x03, 0x97, 0x02, 0x17],
+    [0x92, 0x10, 0xf0],
+    [0xb2, 0x91, 0x80],
+    [0xb3, 0x40],
+]
+off_commands_hs = true # 0x28 + 20ms + 0x10 + 120ms MUST be sent in HS mode while video runs
+
+[[display.panel.modes]]
+hz = 120
+h = [154, 32, 128] # full-panel [hfp, hsync, hbp] = 2x per-link [77, 16, 64]
+v = [26, 4, 220] # [vfp, vsync, vbp]
+
+[[display.panel.modes]]
+hz = 144
+h = [120, 32, 32] # 2x per-link [60, 16, 16]
+v = [26, 4, 50]
+
+[[display.panel.modes]]
+hz = 90
+h = [168, 32, 576] # 2x per-link [84, 16, 288]
+v = [26, 4, 157]
+
+[[display.panel.modes]]
+hz = 60
+h = [154, 32, 128] # 2x per-link [77, 16, 64]
+v = [2466, 4, 220] # DFPS stretched VFP at 120 Hz pixel clock
+
+[display.panel.power]
+vddio = "ldob12"
+vsp_gpio = 72
+vsn_gpio = 73
+reset_gpio = 98
+# Up: vddio + 2ms, VSP (gpio72) + 8ms, VSN (gpio73) + 120ms (Linux panel-novatek-nt36526.c post-power settle; RESET_N stays low >= 11ms),
+# then RESET_N high 1ms, low 3ms, high 10ms (matches stock qcom,mdss-dsi-reset-sequence <0 11 1 1 0 3 1 10>).
+on_ms = [2, 8, 120]
+reset_ms = [1, 3, 10]
+off_ms = [2, 3, 2]
+supplies = ["vddio", "avdd", "avee"]
+supply_off_delay_ms = [2, 3, 2]
+# Physical pin sequence: low 11ms, high 1ms, low 3ms, high 10ms
+reset_physical_ms = [[0, 11], [1, 1], [0, 3], [1, 10]]
+post_power_on_ms = 120
+sleep_out_ms = 120
+display_on_ms = 20
+display_off_ms = 20
+sleep_in_ms = 120
+
+[display.hidpi]
+# Built-in Retina scaled modes for 3504x2190 (200% default = 1752x1095 logical)
+vendor_id = 0x610
+product_id = 0x8750
+scales_percent = [150, 175, 200, 225, 250]
+
+[display.backlight]
+driver = "awinic,aw99706"
+chip_id = 0x07
+master_i2c_base = 0x00888000 # qup2_se2
+master_addr = 0x76
+slave_i2c_base = 0x00880000  # qup2_se0 (separate bus, shares master HWEN!)
+slave_addr = 0x76
+enable_gpio = 88 # TLMM 0x58
+min_brightness = 41 # 0x29 from lenovo-zhiyu.dts
+default_brightness = 100 # 0x64
+max_brightness = 4095 # 12-bit
+
+[touch]
+driver = "novatek,nt36526e-thp"
+spi_base = 0x00a90000
+max_freq_hz = 9600000
+irq_gpio = 162 # TLMM 0xa2, rising edge
+firmware = "novatek/novatek_ts_fw.bin"
+raw_x_max = 21900
+raw_y_max = 35040
+rotation = 3 # landscape: sx = y, sy = 21900 - x
+
+[keyboard]
+driver = "lenovo,tb378fc-pogo-keyboard"
+vid = 0x17ef
+pid = 0x62b2
+uart_base = 0x00a88000 # qup1_se2
+baud = 921600
+uart_pins = [42, 43]
+tx_en_gpio = 29
+power_en_gpio = 81
+plug_gpio = 31 # active-low
+wake_gpio = 87 # active-low
+touchpad_x_max = 3211
+touchpad_y_max = 1879
+
+[wifi]
+chip = "WCN7860"
+wlan_en = 16
+sw_ctrl = 18
+perst = 102
+clkreq = 103
+wake = 104
+bt_en = [5, 3] # PMIC GPIO 3
+bt_uart_base = 0x00898000
+bt_max_speed = 3200000
+
+[[wifi.rails]]
+supply = "vddio"
+regulator = "vreg_l3f_1p8"
+resource = "ldof3"
+initial_mode = "hpm"
+min_mv = 1800
+max_mv = 1800
+
+[[wifi.rails]]
+supply = "vddio1p2"
+regulator = "vreg_l2f_1p2"
+resource = "ldof2"
+initial_mode = "hpm"
+min_mv = 1200
+max_mv = 1200
+
+[[wifi.rails]]
+supply = "vddaon"
+regulator = "vreg_s4d_0p85"
+resource = "smpd4"
+initial_mode = "hpm"
+min_mv = 876
+max_mv = 1036
+
+[[wifi.rails]]
+supply = "vdddig"
+regulator = "vreg_s5f_0p85"
+resource = "smpf5"
+initial_mode = "hpm"
+min_mv = 876
+max_mv = 1000
+
+[[wifi.rails]]
+supply = "vddrfa1p2"
+regulator = "vreg_s7i_1p2"
+resource = "smpi7"
+initial_mode = "hpm"
+min_mv = 1312
+max_mv = 1340
+
+[[wifi.rails]]
+supply = "vddrfa1p8"
+regulator = "vreg_s3g_1p8"
+resource = "smpg3"
+initial_mode = "hpm"
+min_mv = 1864
+max_mv = 2000
+
+[[wifi.rails]]
+supply = "vdda-phy"
+regulator = "vreg_l1f_0p88"
+resource = "ldof1"
+initial_mode = "hpm"
+min_mv = 880
+max_mv = 920
+
+[[wifi.rails]]
+supply = "vdda-pll"
+regulator = "vreg_l3g_1p2"
+resource = "ldog3"
+initial_mode = "hpm"
+min_mv = 1200
+max_mv = 1256
+
+# Stock Lenovo TB378FC ZUXOS 2.0.10.252 WCN7860 firmware digests
+[[wifi.firmware]]
+name = "amss20.bin"
+size = 6967360
+sha256 = "fec2c8d5354d4b3686ac5a6f06f96e29ec2f645bbc374d7bf3dce55e3ef8e476"
+sbl_sha256 = "b2e283d463ff79d42f9df8cac1a1307ae417678e689239dec61abb379bf34a8c"
+
+[[wifi.firmware]]
+name = "phy_ucode20.elf"
+size = 290816
+sha256 = "9ce44f8aca32e357d89cff23e8124e78fc34389574e8e788b2d36d9ffea6bdf7"
+
+[[wifi.firmware]]
+name = "aux_ucode20.elf"
+size = 61440
+sha256 = "657eb8f5eaa37571c5926860e88555a4a28d2fbf9b88bb674bf1c65d2f8876d2"
+
+[[wifi.firmware]]
+name = "bdwlan.elf"
+size = 125420
+sha256 = "6f4eb8ac8f9ab51e5c0e51db86abeda521f7426c8b34ab9c03ad7f8fa07b9d0b"
+
+[[wifi.firmware]]
+name = "regdb.bin"
+size = 24278
+sha256 = "2975441aecd84713f79a66d821b214493d6fb17adf2a1772dabbdca07b02d1bb"
+
+[[wifi.firmware]]
+name = "qdss_trace_config_v2.cfg"
+size = 6237
+sha256 = "94251904525f36f69092db8abde1f5198bd32c8c5fa482448e7076e0e3bc0eab"
+
+[video]
+carveout_base = 0x9c300000
+carveout_size = 0x800000
+firmware_name = "qcom/sm8750/vpu35_4v.mbn"
+firmware_path = "Sm8750Video/vpu35_4v.mbn"
+
+[adsp]
+# Verified against lenovo-zhiyu.dts & stock-runtime-fdt.dts (adspslpi size 0x3a80000 vs erhai 0x5080000)
+image_base = 0x9ee00000
+image_size = 0x03a80000
+dtb_base = 0x9ed80000
+dtb_size = 0x80000
+smem = 0x81d00000
+smem_size = 0x200000
+mutex = 0x01f43000
+ipcc = 0x00406000
+aoss = 0x0c300000
+rsc_drv = 0x16520000
+rsc_tcs_offset = 0xd00
+cmd_db = 0x81c60000
+cmd_db_size = 0x20000
+soccp_base = 0x9ec00000
+soccp_size = 0x180000
+video_base = 0x9c300000
+video_size = 0x800000
+
+[audio]
+# Verified against lenovo-zhiyu.dts (i2c@a94000 = qup1_se5 GPIO 52/53, main_tdm_active_state = GPIO 121..124,
+# q6apm-dais iommus = <0x1001 0x80>, <0x1041 0x20>) and linux-kernel-zhiyu-7.4-final/sound/soc/qcom/sm8750.c.
+tlmm = 0x0f100000
+smmu = 0x15000000
+smmu_size = 0x100000
+pcm_stream_groups = [[0x1001, 0x80], [0x1041, 0x20]]
+amp_driver = "awinic,aw88480"
+amp_i2c_base = 0x00a94000
+amp_i2c_pins = [52, 53]
+amp_acf = "audio/aw882xx_acf.bin"
+amps = [
+    { channel = 0, addr = 0x35, reset_gpio = 128 },
+    { channel = 1, addr = 0x34, reset_gpio = 106 },
+    { channel = 2, addr = 0x36, reset_gpio = 120 },
+    { channel = 3, addr = 0x37, reset_gpio = 108 },
+]
+tdm_pins = [121, 122, 123, 124]
+tdm_slots = 4
+slot_width = 32
+sample_rate = 48000
+codec = "qcom,wcd939x"
+capture_dai_id = 0x78 # TX_CODEC_DMA_TX_3
+
+[audio.capture]
+channels = 2
+# SM8750 TX/RX SoundWire + LPASS macros for WCD939x (lenovo-zhiyu.dts).
+tx_master = 0x07630000
+rx_master = 0x06ad0000
+tx_macro = 0x06ae0000
+rx_macro = 0x06ac0000
+va_macro = 0x07660000
+lpi = 0x07760000
+tx_clock_pin = 0
+tx_data_pins = [1, 2, 14]
+rx_clock_pin = 3
+rx_data_pins = [4, 5]
+reset_pin = 101
+tx_uid = 3
+rx_uid = 4
+manufacturer = 0x0217
+part = 0x010e
+tx_dout_ports = 1
+# Master DP2 (0x1224, SWR_MIC0..3) at 2.4 MHz PDM (interval=1, NORMAL ADC mode).
+tx_port_mapping = [2, 2, 3, 4]
+tx_sample_interval = [0, 1, 1, 3, 3]
+tx_offset1 = [0, 0, 0, 1, 1]
+tx_offset2 = [0, 0, 0, 0, 0]
+tx_lane = [255, 1, 2, 0, 0]
+# lenovo-zhiyu.dts: qcom,micbias1..4-microvolt = <0x1b7740> (1800 mV).
+micbias_mv = 1800
+adc_gain = 13
+decimator_gain_db = 24
+# Built-in stereo pair (lenovo-zhiyu.dts + HiFi.conf + stock audio-routing):
+#   Left:  AMIC1 -> ADC1 -> MICBIAS1 -> DEC0
+#   Right: AMIC4 -> ADC3 -> MICBIAS4 -> DEC1
+paths = [[1, 1, 1, 0], [4, 3, 4, 1]]
+# WCD939x rails: vreg_bob1, vreg_l15b_1p8, vreg_l2i_1p2 (lenovo-zhiyu.dts).
+supply_names = ["bobb1", "ldob15", "ldoi2"]
+supply_mv = [0, 1800, 1200]
+ldo_ppids = [0x14e, 0x1cf, 0x841, 0x8c2]
+
+[sensors]
+# Verified against lenovo-zhiyu.dts (fastrpc compute-cb@3 iommus = <0x28 0x1003 0x80 0x28 0x1043 0x20>,
+# reserved-memory carveouts, and linux-zhiyu/sensors/sensord.c TB378FC landscape-native accel orientation).
+mount_matrix = [[0, 1, 0], [-1, 0, 0], [0, 0, 1]]
+context_bank = 3
+stream_groups = [[0x1003, 0x80], [0x1043, 0x20]]
+esp_label = "macos_esp"
+esp_path = "EFI/DARWIN/zhiyu-sensors.pack"
+reserved = [
+    ["gunyah-hyp", 0x80000000, 0xe00000],
+    ["cpusys-vm-mem", 0x80e00000, 0x40000],
+    ["cpucp", 0x81200000, 0x200000],
+    ["xbl-dtlog", 0x81a00000, 0x40000],
+    ["aop-image", 0x81c00000, 0x60000],
+    ["aop-cmd-db", 0x81c60000, 0x20000],
+    ["aop-tme-uefi-merged", 0x81c80000, 0x74000],
+    ["smem", 0x81d00000, 0x200000],
+    ["pdp-ns-shared", 0x81f00000, 0x100000],
+    ["cpucp-scandump", 0x82000000, 0x380000],
+    ["adsp-mhi", 0x82380000, 0x20000],
+    ["soccp-sdi", 0x823a0000, 0x40000],
+    ["pmic-minii-dump", 0x823e0000, 0x80000],
+    ["pvmfw", 0x824a0000, 0x100000],
+    ["global-sync", 0x82600000, 0x100000],
+    ["tz-stat", 0x82700000, 0x100000],
+    ["qdss", 0x82800000, 0x2000000],
+    ["dsm-partition-1", 0x84a00000, 0x4900000],
+    ["dsm-partition-2", 0x89300000, 0xa80000],
+    ["mpss", 0x8ba00000, 0xf600000],
+    ["q6-mpss-dtb", 0x9b000000, 0x80000],
+    ["ipa-fw", 0x9b080000, 0x10000],
+    ["ipa-gsi", 0x9b090000, 0xa000],
+    ["gpu-micro-code", 0x9b09a000, 0x2000],
+    ["spss", 0x9b0a0000, 0x1e0000],
+    ["spu-tz-shared", 0x9b280000, 0x40000],
+    ["spu-modem-shared", 0x9b2c0000, 0x40000],
+    ["camera", 0x9b300000, 0x800000],
+    ["camera-2", 0x9bb00000, 0x800000],
+    ["video", 0x9c300000, 0x800000],
+    ["cvp", 0x9cb00000, 0x700000],
+    ["cdsp", 0x9d200000, 0x1900000],
+    ["q6-cdsp-dtb", 0x9eb00000, 0x80000],
+    ["soccp", 0x9ec00000, 0x180000],
+    ["q6-adsp-dtb", 0x9ed80000, 0x80000],
+    ["adspslpi", 0x9ee00000, 0x3a80000],
+    ["ramoops", 0xa3500000, 0x200000],
+    ["xbl-ramdump", 0xb8000000, 0x1c0000],
+    ["hwfence-shbuf", 0xd4e23000, 0x2dd000],
+    ["tz-merged", 0xd8000000, 0x600000],
+    ["trust-ui-vm", 0xf3800000, 0x4400000],
+    ["oem-vm", 0xf7c00000, 0x4c00000],
+    ["splash-region", 0xfc800000, 0x2b00000],
+    ["llcc-lpi", 0xff800000, 0x800000],
+]
+
+[input]
+# Note: inverted relative to erhai! On zhiyu PON RESIN = VolDown, PM8550 GPIO6 = VolUp.
+pon_ppid = 0x013
+pon_power_bit = 0x80
+pon_vol_down_bit = 0x40
+pon_vol_up_bit = 0x00
+gpio_ppid = 0x18d
+gpio_vol_up_bit = 0x01
+gpio_vol_down_bit = 0x00
+
+[thermal]
+# Verified against stock-runtime-fdt.dts vadc@9000:
+#   pmih0104_usb1_conn_therm = 0x747 (gen4), pmih0104_batt_pack_therm = 0x744 (gen4)
+connectors = [
+    { name = "usb-connector", label = "pmih0104_usb1_conn_therm", reg = 0x747, gen = 4, decimation = 1360, settle_us = 200 },
+    { name = "battery-connector", label = "pmih0104_batt_pack_therm", reg = 0x744, gen = 4, decimation = 1360, settle_us = 200 },
+]
+
+[storage.lun0_protected]
+# Stock Lenovo TB378FC LUN0 GPT layout (4096 B sectors) from rawprogram0.xml.
+# NEVER overwrite these partitions; dual-boot macOS partition must be carved from userdata (>= sector 6365608).
+sector_bytes = 4096
+userdata_start_sector = 6365608
+partitions = [
+    { label = "proinfo",         start = 6,       sectors = 768 },
+    { label = "lenovolock",      start = 774,     sectors = 128 },
+    { label = "lenovocust",      start = 902,     sectors = 76800 },
+    { label = "lenovoraw",       start = 77702,   sectors = 4096 },
+    { label = "ssd",             start = 81798,   sectors = 2 },
+    { label = "persist",         start = 81800,   sectors = 8192 },
+    { label = "misc",            start = 89992,   sectors = 256 },
+    { label = "keystore",        start = 90248,   sectors = 128 },
+    { label = "frp",             start = 90376,   sectors = 128 },
+    { label = "super",           start = 90504,   sectors = 5898240 },
+    { label = "vbmeta_system_a", start = 5988744, sectors = 16 },
+    { label = "vbmeta_system_b", start = 5988760, sectors = 16 },
+    { label = "metadata",        start = 5988776, sectors = 16384 },
+    { label = "rawdump",         start = 6005160, sectors = 65536 },
+    { label = "pstoredump",      start = 6070696, sectors = 32768 },
+    { label = "dataext_a",       start = 6103464, sectors = 131072 },
+    { label = "dataext_b",       start = 6234536, sectors = 131072 },
+]

@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# Lenovo Xiaoxin Pad Pro GT 13 (TB378FC / zhiyu) vendor firmware manifest.
+# Source: Stock ZUXOS 2.0.10.252 factory image (TB378_ZUXOS_2.0.10.252_Tool) and verified linux-zhiyu firmware dump.
+# Files are staged outside git under .sources/vendor-fw-zhiyu/ (never committed to git).
+
+release = "TB378_ZUXOS_2.0.10.252"
+
+[[file]]
+path = "Adreno830/gen80000_gmu.bin"
+size = 88896
+sha256 = "1ad8175e6cd01ea76c64d20b83600038c52dd29844b48d57b11b769b038863a5"
+source = "vendor/firmware/gen80000_gmu.bin"
+
+[[file]]
+path = "Adreno830/gen80000_sqe.fw"
+size = 111892
+sha256 = "9c8f009bea112d7c06dd2ccb67e889999459e53b92f0f4859f5ea0db067ad6b5"
+source = "vendor/firmware/gen80000_sqe.fw"
+
+[[file]]
+path = "Adreno830/gen80000_aqe.fw"
+size = 25340
+sha256 = "f04cb97e1e629b9003a26c5670b8f7e5b7bfeca95d35b2abd581fd8672efed20"
+source = "vendor/firmware/gen80000_aqe.fw"
+
+[[file]]
+path = "Adreno830/gen80000_zap.mbn"
+size = 12088
+sha256 = "5555a2410ef5ed34faa91795f0d06c5116b84db3f46aca41c53983d9523ca24c"
+source = "vendor/firmware/gen80000_zap.mbn"
+note = "Lenovo OEM-signed ZAP shader (differs from OnePlus erhai)"
+
+[[file]]
+path = "Sm8750Video/vpu35_4v.mbn"
+size = 2409160
+sha256 = "523468f5bc86d740a22bccdcabf7365747b8f4ddce3fdc642a41e1ca9263debc"
+source = "vendor/firmware/vpu35_4v.mbn"
+note = "Lenovo OEM-signed Iris VPU 3.5 firmware"
+
+[[file]]
+path = "WCN7860/amss20.bin"
+size = 6967360
+sha256 = "fec2c8d5354d4b3686ac5a6f06f96e29ec2f645bbc374d7bf3dce55e3ef8e476"
+source = "NON-HLOS.bin:/image/peach/amss20.bin"
+
+[[file]]
+path = "WCN7860/phy_ucode20.elf"
+size = 290816
+sha256 = "9ce44f8aca32e357d89cff23e8124e78fc34389574e8e788b2d36d9ffea6bdf7"
+source = "NON-HLOS.bin:/image/peach/phy_ucode20.elf"
+
+[[file]]
+path = "WCN7860/aux_ucode20.elf"
+size = 61440
+sha256 = "657eb8f5eaa37571c5926860e88555a4a28d2fbf9b88bb674bf1c65d2f8876d2"
+source = "NON-HLOS.bin:/image/peach/aux_ucode20.elf"
+
+[[file]]
+path = "WCN7860/bdwlan.elf"
+size = 125420
+sha256 = "6f4eb8ac8f9ab51e5c0e51db86abeda521f7426c8b34ab9c03ad7f8fa07b9d0b"
+source = "NON-HLOS.bin:/image/peach/bdwlan.elf"
+note = "Stock ZUXOS 2.0.10.252 WCN7860 board data (live-verified: 49 nets, CMCC-5G 0% loss)"
+
+[[file]]
+path = "WCN7860/regdb.bin"
+size = 24278
+sha256 = "2975441aecd84713f79a66d821b214493d6fb17adf2a1772dabbdca07b02d1bb"
+source = "NON-HLOS.bin:/image/peach/regdb.bin"
+
+[[file]]
+path = "WCN7860/qdss_trace_config_v2.cfg"
+size = 6237
+sha256 = "94251904525f36f69092db8abde1f5198bd32c8c5fa482448e7076e0e3bc0eab"
+source = "NON-HLOS.bin:/image/peach/qdss_trace_config_v2.cfg"
+
+[[file]]
+path = "novatek/novatek_ts_fw.bin"
+size = 253952
+sha256 = "cf56ed4a449e34e31415f3f739685cbc4b072022f142910bfd22b4a132a2ef02"
+source = "super_7.img:/firmware/novatek_ts_fw.bin"
+
+[[file]]
+path = "audio/aw882xx_acf.bin"
+size = 5204
+sha256 = "d8904ab38a7913626ff7e5ee4ece3230176d0a9e95bb1bd320d5a2c539f7f36d"
+source = "vendor/firmware/aw882xx_acf.bin"
