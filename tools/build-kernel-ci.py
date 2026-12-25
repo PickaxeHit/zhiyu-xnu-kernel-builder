@@ -919,13 +919,32 @@ def write_native_gunyah_mk_macos(
     return out_mk
 
 
-def _dump_log_tail(log_path: Path, max_lines: int = 120) -> None:
+def _dump_log_tail(log_path: Path, max_lines: int = 80) -> None:
     if not log_path.is_file():
         return
     try:
         lines = log_path.read_text(errors="replace").splitlines()
     except OSError:
         return
+    err_re = re.compile(
+        r"(?:\bfatal error:|\berror:|Undefined symbols|\bld:|\bclang: error:|\*\*\* \[)",
+        re.IGNORECASE,
+    )
+    matches: list[str] = []
+    seen_idx: set[int] = set()
+    for idx, line in enumerate(lines):
+        if err_re.search(line):
+            for j in range(max(0, idx - 1), min(len(lines), idx + 2)):
+                if j not in seen_idx:
+                    seen_idx.add(j)
+                    matches.append(f"{j + 1}: {lines[j]}")
+            if len(matches) >= 120:
+                break
+    if matches:
+        print(f"--- error lines in {log_path} ({len(matches)} shown / {len(lines)} total lines) ---", file=sys.stderr, flush=True)
+        for m in matches:
+            print(m, file=sys.stderr, flush=True)
+        print(f"--- end error lines in {log_path} ---", file=sys.stderr, flush=True)
     tail = lines[-max_lines:]
     print(f"--- tail of {log_path} ({len(tail)}/{len(lines)} lines) ---", file=sys.stderr, flush=True)
     for line in tail:
