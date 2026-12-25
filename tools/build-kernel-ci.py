@@ -808,42 +808,102 @@ def apply_xnu_patch_series(xnu_tree: Path, patches_dir: Path) -> int:
     return applied_count
 
 
-def adapt_gunyah_mk_macos(mk_path: Path, pgo_stub: Path) -> None:
-    """Adapt macOS-DroidVM gunyah-linux.mk to native macOS Xcode tools (no Linux /opt/apple-toolchain)."""
-    if not mk_path.is_file():
-        return
-    tool_map = {}
-    for key, tool in (
-        ("MIG", "mig"),
-        ("MIGCOM", "migcom"),
-        ("STRIP", "strip"),
-        ("LIPO", "lipo"),
-        ("LIBTOOL", "libtool"),
-        ("OTOOL", "otool"),
-        ("NM", "nm"),
-        ("NMEDIT", "nmedit"),
-    ):
-        found = subprocess.run(
-            ["xcrun", "--find", tool], capture_output=True, text=True, check=False
-        )
-        if found.returncode == 0 and found.stdout.strip():
-            tool_map[key] = found.stdout.strip()
+def _find_macos_tool(tool: str, *, sdk: str | None = None) -> str:
+    cmd = ["xcrun"]
+    if sdk:
+        cmd += ["--sdk", sdk]
+    cmd += ["--find", tool]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode == 0 and res.stdout.strip():
+        return res.stdout.strip()
+    return shutil.which(tool) or ""
 
-    overrides = {
+
+def write_native_gunyah_mk_macos(
+    builder_dir: Path,
+    xnu_tree: Path,
+    staged_sdk: Path,
+    sdk_info: dict,
+    pgo_stub: Path,
+) -> Path:
+    """Write a native macOS gunyah-linux.mk directly without calling setup-env.py:gunyah_mk().
+
+    droidvm/0002 creates k27/xnu/gunyah-linux.mk with hardcoded Linux cross-compile paths, while
+    macOS-DroidVM/scripts/setup-env.py:gunyah_mk() expects out/k27/xnu/gunyah-linux.mk to already
+    exist. Generating the native Darwin version directly fixes that FileNotFoundError and keeps all
+    host/target tools pointed at Xcode and Homebrew.
+    """
+    host_sdk_res = subprocess.run(
+        ["xcrun", "--sdk", "macosx", "--show-sdk-path"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    host_sdk = host_sdk_res.stdout.strip() if host_sdk_res.returncode == 0 else "/"
+    try:
+        mem_bytes = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError, AttributeError):
+        mem_bytes = 16 * 1024 * 1024 * 1024
+    ncpu = os.cpu_count() or 4
+
+    values = {
+        "XCRUN": shutil.which("xcrun") or "/usr/bin/xcrun",
+        "SDKROOT_RESOLVED": str(staged_sdk),
+        "HOST_SDKROOT_RESOLVED": host_sdk,
+        "SDKVERSION": sdk_info["iphoneos_sdk_version"],
+        "PLATFORM": "iPhoneOS",
+        "HOST_PLATFORM": "Darwin",
+        "HOST_OS_VERSION": platform.mac_ver()[0],
+        "HOST_CC": _find_macos_tool("clang", sdk="macosx"),
+        "HOST_FLEX": _find_macos_tool("flex"),
+        "HOST_BISON": _find_macos_tool("bison"),
+        "HOST_GM4": _find_macos_tool("m4"),
+        "CC": _find_macos_tool("clang", sdk="iphoneos"),
+        "CXX": _find_macos_tool("clang++", sdk="iphoneos"),
+        "PLUTIL": _find_macos_tool("plutil"),
+        "PAX": _find_macos_tool("pax"),
         "LINUX_HOST_CFLAGS": "",
         "LINUX_HOST_LIBS": "",
+        "MEMORY_SIZE": str(mem_bytes),
+        "SYSCTL_HW_PHYSICALCPU": str(ncpu),
+        "SYSCTL_HW_LOGICALCPU": str(ncpu),
+        "DO_CTFMERGE": "0",
+        "IIG": _find_macos_tool("iig"),
+        "SCAN_BUILD": "",
+        "CTFINSERT": "",
+        "CTFCONVERT": "",
+        "CTFMERGE": "",
+        "CTFDUMP": "",
+        "DOCC": "",
+        "HOST_CODESIGN_ALLOCATE": "",
         "LD_KERNEL_LIBS": str(pgo_stub),
-        **tool_map,
+        "MIG": _find_macos_tool("mig"),
+        "MIGCOM": _find_macos_tool("migcom"),
+        "STRIP": _find_macos_tool("strip"),
+        "LIPO": _find_macos_tool("lipo"),
+        "LIBTOOL": _find_macos_tool("libtool"),
+        "OTOOL": _find_macos_tool("otool"),
+        "NM": _find_macos_tool("nm"),
+        "UNIFDEF": _find_macos_tool("unifdef"),
+        "DSYMUTIL": _find_macos_tool("dsymutil"),
+        "NMEDIT": _find_macos_tool("nmedit"),
+        "GIT": _find_macos_tool("git"),
+        "PYTHON": sys.executable,
     }
-    lines = []
-    for line in mk_path.read_text().splitlines():
-        if line.startswith("override ") and " :=" in line:
-            key = line.split(" ", 1)[1].split(" :=", 1)[0].strip()
-            if key in overrides:
-                line = f"override {key} := {overrides[key]}"
-        lines.append(line)
-    mk_path.write_text("\n".join(lines) + "\n")
-    print(f"[build] Adapted {mk_path.name} for native macOS host tools", flush=True)
+    lines = ["# Generated native macOS host/iPhoneOS target tool selection for zhiyu CI."]
+    for key, val in values.items():
+        lines.append(f"override {key} := {val}")
+    content = "\n".join(lines) + "\n"
+
+    out_mk = builder_dir / "out/x12377/gunyah-linux.mk"
+    out_mk.parent.mkdir(parents=True, exist_ok=True)
+    out_mk.write_text(content)
+    # Also update the patched XNU tree copy if droidvm/0002 created it, so neither path keeps Linux paths.
+    tree_mk = xnu_tree / "gunyah-linux.mk"
+    if tree_mk.parent.is_dir():
+        tree_mk.write_text(content)
+    print(f"[build] Wrote native macOS gunyah-linux.mk -> {out_mk}", flush=True)
+    return out_mk
 
 
 def run_native_build(args: argparse.Namespace) -> None:
@@ -905,19 +965,8 @@ def run_native_build(args: argparse.Namespace) -> None:
     checkout_pinned_git(xnu_tree, XNU_URL, XNU_COMMIT)
     apply_xnu_patch_series(xnu_tree, patches_dir)
 
-    # 5. Adapt gunyah-linux.mk if generated by macOS-DroidVM setup-env.py.
-    setup_env_py = builder_dir / "scripts/setup-env.py"
-    if setup_env_py.is_file():
-        old_cwd = os.getcwd()
-        try:
-            os.chdir(builder_dir)
-            import runpy
-            env_mod = runpy.run_path(str(setup_env_py))
-            if "gunyah_mk" in env_mod:
-                env_mod["gunyah_mk"]()
-        finally:
-            os.chdir(old_cwd)
-    adapt_gunyah_mk_macos(builder_dir / "out/x12377/gunyah-linux.mk", pgo_stub)
+    # 5. Generate native macOS gunyah-linux.mk directly (skips macOS-DroidVM Linux setup-env.py:gunyah_mk()).
+    write_native_gunyah_mk_macos(builder_dir, xnu_tree, staged_sdk, sdk_info, pgo_stub)
 
     # 6. Apply ArmDTPlatform options patch (if upstream tree is present).
     un_dir = builder_dir / "out/x12377/un"
