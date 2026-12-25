@@ -92,6 +92,7 @@ def build_apfs_ko(out_dir: Path, headers: Path, release: str, skip_fetch: bool =
             patch = IMAGE / rel
             if patch.is_file():
                 subprocess.run(["patch", "-p1", "-i", str(patch)], cwd=work, check=True)
+        (work / "version.h").write_text(f'#define GIT_COMMIT "{lock["commit"][:8]}"\n')
         subprocess.run(
             ["make", "-C", str(headers), f"M={work}", "modules", "-j"],
             check=True,
