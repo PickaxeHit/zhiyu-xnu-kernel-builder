@@ -4,16 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "GitHub-hosted runner (macos-15-intel recommended; ubuntu-24.04-arm requires IOS_SDK_URL)"
+        description: "GitHub-hosted runner (ubuntu-latest default; extracts iPhoneOS.sdk on macOS into private Actions cache on miss)"
         required: false
         type: choice
-        default: "macos-15-intel"
+        default: "ubuntu-latest"
         options:
-          - macos-15-intel
-          - macos-14
-          - macos-15
-          - ubuntu-24.04-arm
           - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-15
+          - macos-14
+          - macos-15-intel
       version:
         description: "Build / manifest version label (e.g. 26C62)"
         required: false
@@ -35,7 +35,7 @@ on:
         type: string
         default: ""
       ios_sdk_url:
-        description: "Optional override URL for iPhoneOS.sdk archive (Linux runners only; defaults to secrets.IOS_SDK_URL)"
+        description: "Optional override URL for iPhoneOS.sdk archive (bypasses macOS SDK extraction; defaults to secrets.IOS_SDK_URL)"
         required: false
         type: string
         default: ""
@@ -50,50 +50,88 @@ concurrency:
   group: build-kernel-${{ github.ref }}
   cancel-in-progress: true
 
-jobs:
-  build-macos:
-    name: Build kernel.macho (${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-15-intel' }})
-    if: ${{ github.event_name != 'workflow_dispatch' || startsWith(inputs.runner, 'macos-') }}
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-15-intel' }}
-    timeout-minutes: 120
+env:
+  IOS_SDK_CACHE_KEY: zhiyu-ios-sdk-v1-zstd
+  IOS_SDK_CACHE_PATH: .ios-sdk-cache
 
-    env:
-      OUTPUT_DIR: ${{ github.workspace }}/out/ci-kernel
-      CCACHE_MAXSIZE: 2G
-      XNU_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.xnu_ref || 'zhiyu-12377.121.6' }}
-      PLATFORM_PATCHES_DIR: ${{ github.workspace }}/patches/platform
+jobs:
+  check-sdk-cache:
+    name: Check private iPhoneOS.sdk cache
+    if: ${{ github.event_name != 'workflow_dispatch' || startsWith(inputs.runner, 'ubuntu-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      has_sdk_url: ${{ steps.check_inputs.outputs.has_sdk_url }}
+      cache_hit: ${{ steps.sdk_cache.outputs.cache-hit || 'false' }}
+      need_extract: ${{ steps.decide.outputs.need_extract }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Initialize runner temp paths
-        shell: bash
-        run: |
-          echo "WORK_DIR=${RUNNER_TEMP}/zhiyu-kernel-work" >> "$GITHUB_ENV"
-          echo "CCACHE_DIR=${RUNNER_TEMP}/ccache" >> "$GITHUB_ENV"
-
-      - name: Resolve build version
-        id: meta
+      - name: Check IOS_SDK_URL availability and zstd
+        id: check_inputs
+        env:
+          EFFECTIVE_SDK: ${{ inputs.ios_sdk_url || secrets.IOS_SDK_URL }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.version }}" ]]; then
-            VER="${{ inputs.version }}"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VER="${GITHUB_REF_NAME#v}"
-          else
-            VER="26C62"
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends zstd
           fi
-          echo "version=${VER}" >> "$GITHUB_OUTPUT"
-          echo "Resolved build version: ${VER} | xnu_ref: ${XNU_REF}"
+          zstd --version
+          if [[ -n "${EFFECTIVE_SDK}" ]]; then
+            echo "has_sdk_url=true" >> "$GITHUB_OUTPUT"
+            echo "IOS_SDK_URL provided; macOS SDK extraction will be skipped."
+          else
+            echo "has_sdk_url=false" >> "$GITHUB_OUTPUT"
+            echo "No IOS_SDK_URL provided; checking private Actions cache key ${IOS_SDK_CACHE_KEY}."
+          fi
 
-      - name: Check and select Xcode with iPhoneOS.sdk >= 17
+      - name: Lookup private iPhoneOS.sdk Actions cache
+        id: sdk_cache
+        if: steps.check_inputs.outputs.has_sdk_url != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .ios-sdk-cache
+          key: zhiyu-ios-sdk-v1-zstd
+          lookup-only: true
+
+      - name: Decide whether macOS extraction is needed
+        id: decide
+        env:
+          HAS_SDK_URL: ${{ steps.check_inputs.outputs.has_sdk_url }}
+          CACHE_HIT: ${{ steps.sdk_cache.outputs.cache-hit || 'false' }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "::group::Xcode & SDK inventory"
-          ls -d /Applications/Xcode*.app || true
+          if [[ "${HAS_SDK_URL}" != "true" && "${CACHE_HIT}" != "true" ]]; then
+            echo "need_extract=true" >> "$GITHUB_OUTPUT"
+            echo "Decision: need_extract=true (cache miss and no IOS_SDK_URL)."
+          else
+            echo "need_extract=false" >> "$GITHUB_OUTPUT"
+            echo "Decision: need_extract=false (has_sdk_url=${HAS_SDK_URL}, cache_hit=${CACHE_HIT})."
+          fi
+
+  extract-ios-sdk:
+    name: Extract iPhoneOS.sdk to private cache (macos-15-intel)
+    needs: check-sdk-cache
+    if: ${{ needs.check-sdk-cache.outputs.need_extract == 'true' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+
+    steps:
+      - name: Extract iPhoneOS.sdk into .ios-sdk-cache
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_ENV_HINTS: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v zstd >/dev/null 2>&1; then
+            brew install --force-bottle zstd
+          fi
+          zstd --version
+
           ACTIVE_VER="$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
           ACTIVE_PATH="$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)"
           ACTIVE_MAJOR="${ACTIVE_VER%%.*}"
@@ -117,13 +155,10 @@ jobs:
             fi
           fi
           xcodebuild -version
-          ls -la /Applications/Xcode*.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/ || true
           SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)"
           SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
-          echo "Active iPhoneOS SDK: ${SDK_VER:-missing} (${SDK_PATH:-none})"
-          echo "::endgroup::"
           if [[ -z "${SDK_PATH}" || -z "${SDK_VER}" || ! -f "${SDK_PATH}/SDKSettings.json" ]]; then
-            echo "::error::Preinstalled iPhoneOS.sdk is missing on this macOS runner."
+            echo "::error::Preinstalled iPhoneOS.sdk is missing on macos-15-intel."
             exit 1
           fi
           if [[ "${SDK_VER%%.*}" -lt 17 ]]; then
@@ -131,124 +166,41 @@ jobs:
             exit 1
           fi
 
-      - name: Install minimal Homebrew host tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          PKGS=()
-          for tool in unifdef ccache cmake ninja; do
-            if ! command -v "${tool}" >/dev/null 2>&1; then
-              PKGS+=("${tool}")
-            fi
-          done
-          if [[ "${#PKGS[@]}" -gt 0 ]]; then
-            brew install --quiet "${PKGS[@]}"
-          fi
-          echo "ccache: $(command -v ccache)"
-          echo "unifdef: $(command -v unifdef)"
+          SDK_REAL="$(cd "${SDK_PATH}" && pwd -P)"
+          echo "Packing ${SDK_VER} from ${SDK_REAL}"
+          rm -rf .ios-sdk-cache
+          mkdir -p .ios-sdk-cache
+          COPYFILE_DISABLE=1 tar -cf .ios-sdk-cache/iPhoneOS.sdk.tar -C "$(dirname "${SDK_REAL}")" "$(basename "${SDK_REAL}")"
+          ls -lh .ios-sdk-cache/iPhoneOS.sdk.tar
 
-      - name: Restore ccache and git checkout cache
-        if: ${{ !inputs.clean_cache }}
-        uses: actions/cache@v4
+      - name: Save iPhoneOS.sdk to Actions cache (private to workflow runs)
+        uses: actions/cache/save@v4
         with:
-          path: |
-            ${{ runner.temp }}/ccache
-            ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/.git
-            ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/k27/xnu/.git
-          key: zhiyu-kernel-macos-${{ runner.arch }}-${{ env.XNU_REF }}-${{ hashFiles('tools/build-kernel-ci.py', 'patches/platform/*.patch') }}
-          restore-keys: |
-            zhiyu-kernel-macos-${{ runner.arch }}-${{ env.XNU_REF }}-
-            zhiyu-kernel-macos-${{ runner.arch }}-
+          path: .ios-sdk-cache
+          key: zhiyu-ios-sdk-v1-zstd
 
-      - name: Validate KDK source availability
-        env:
-          INPUT_KDK_URL: ${{ inputs.kdk_url }}
-          SECRET_KDK_URL: ${{ secrets.KDK_URL }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "${INPUT_KDK_URL:-${SECRET_KDK_URL}}" ]]; then
-            echo "::error::No KDK URL provided. Configure repository secret KDK_URL (and optional KDK_SHA256 / KDK_AUTH_HEADER) or pass kdk_url."
-            exit 1
-          fi
-          echo "KDK source configured (value masked; DMG is extracted to runner temp and deleted immediately afterward)."
-
-      - name: Build and verify kernel.macho (native macOS)
-        env:
-          KDK_URL: ${{ inputs.kdk_url || secrets.KDK_URL }}
-          KDK_SHA256: ${{ secrets.KDK_SHA256 }}
-          KDK_AUTH_HEADER: ${{ secrets.KDK_AUTH_HEADER }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "${OUTPUT_DIR}" "${CCACHE_DIR}"
-          python3 tools/build-kernel-ci.py \
-            --mode macos \
-            --version "${{ steps.meta.outputs.version }}" \
-            --xnu-ref "${XNU_REF}" \
-            --work-dir "${WORK_DIR}" \
-            --output-dir "${OUTPUT_DIR}" \
-            --platform-patches-dir "${PLATFORM_PATCHES_DIR}" \
-            --sdam-offset 0x60 \
-            2>&1 | tee "${OUTPUT_DIR}/build.log"
-
-      - name: Clean temporary KDK headers
+      - name: Clean temporary SDK tarball
         if: always()
         shell: bash
-        run: |
-          set -euo pipefail
-          rm -rf "${WORK_DIR}/out/x12377/kdk" "${RUNNER_TEMP}/kdk" "${RUNNER_TEMP}/zhiyu-kdk"* || true
-
-      - name: Prepare allowlisted release directory
-        shell: bash
-        run: |
-          set -euo pipefail
-          STAGE="${RUNNER_TEMP}/release-assets"
-          rm -rf "${STAGE}"
-          mkdir -p "${STAGE}"
-          for f in kernel.macho kernel.macho.sha256 kernel-manifest.json build.log; do
-            if [[ ! -f "${OUTPUT_DIR}/${f}" ]]; then
-              echo "::error::Expected output missing: ${OUTPUT_DIR}/${f}"
-              exit 1
-            fi
-            cp "${OUTPUT_DIR}/${f}" "${STAGE}/${f}"
-          done
-          ls -lh "${STAGE}"
-          (cd "${STAGE}" && shasum -a 256 -c kernel.macho.sha256)
-
-      - name: Upload kernel artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: zhiyu-kernel-${{ steps.meta.outputs.version }}
-          path: |
-            ${{ runner.temp }}/release-assets/kernel.macho
-            ${{ runner.temp }}/release-assets/kernel.macho.sha256
-            ${{ runner.temp }}/release-assets/kernel-manifest.json
-            ${{ runner.temp }}/release-assets/build.log
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish GitHub Release on v* tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: |
-            ${{ runner.temp }}/release-assets/kernel.macho
-            ${{ runner.temp }}/release-assets/kernel.macho.sha256
-            ${{ runner.temp }}/release-assets/kernel-manifest.json
-            ${{ runner.temp }}/release-assets/build.log
+        run: rm -rf .ios-sdk-cache
 
   build-linux:
-    name: Build kernel.macho (${{ inputs.runner }}, cross-compile)
-    if: ${{ github.event_name == 'workflow_dispatch' && startsWith(inputs.runner, 'ubuntu-') }}
-    runs-on: ${{ inputs.runner }}
+    name: Build kernel.macho (${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'ubuntu-latest' }}, cross-compile)
+    needs: [check-sdk-cache, extract-ios-sdk]
+    if: >-
+      ${{
+        always() && !cancelled() &&
+        (github.event_name != 'workflow_dispatch' || startsWith(inputs.runner, 'ubuntu-')) &&
+        (needs.check-sdk-cache.result == 'success' || needs.check-sdk-cache.result == 'skipped') &&
+        (needs.extract-ios-sdk.result == 'success' || needs.extract-ios-sdk.result == 'skipped')
+      }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 120
 
     env:
       OUTPUT_DIR: ${{ github.workspace }}/out/ci-kernel
       CCACHE_MAXSIZE: 2G
-      XNU_REF: ${{ inputs.xnu_ref || 'zhiyu-12377.121.6' }}
+      XNU_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.xnu_ref || 'zhiyu-12377.121.6' }}
       PLATFORM_PATCHES_DIR: ${{ github.workspace }}/patches/platform
       LIBTAPI_COMMIT: 2a5705470a92691520fa2ff589482ea6c4039740
       LIBDISPATCH_COMMIT: 75d416fbffb9ef05e94559d193917ffb007c6f0d
@@ -268,10 +220,24 @@ jobs:
           echo "CCACHE_DIR=${RUNNER_TEMP}/ccache" >> "$GITHUB_ENV"
           echo "APPLE_TC_DIR=${RUNNER_TEMP}/apple-toolchain" >> "$GITHUB_ENV"
 
-      - name: Validate KDK and iPhoneOS SDK secrets
+      - name: Resolve build version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.version }}" ]]; then
+            VER="${{ inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER="26C62"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved build version: ${VER} | xnu_ref: ${XNU_REF}"
+
+      - name: Validate KDK secret
         env:
           EFFECTIVE_KDK: ${{ inputs.kdk_url || secrets.KDK_URL }}
-          EFFECTIVE_SDK: ${{ inputs.ios_sdk_url || secrets.IOS_SDK_URL }}
         shell: bash
         run: |
           set -euo pipefail
@@ -279,11 +245,7 @@ jobs:
             echo "::error::No KDK URL provided. Configure secrets.KDK_URL or pass kdk_url."
             exit 1
           fi
-          if [[ -z "${EFFECTIVE_SDK}" ]]; then
-            echo "::error::Linux cross-compile requires an iPhoneOS 17+ SDK archive URL via secrets.IOS_SDK_URL (or ios_sdk_url input) because Ubuntu runners do not include Xcode."
-            exit 1
-          fi
-          echo "KDK and iPhoneOS SDK URLs configured (values masked; extracted to runner temp and deleted afterward)."
+          echo "KDK URL configured (value masked; extracted to runner temp and deleted afterward)."
 
       - name: Install host build dependencies and LLVM 21
         shell: bash
@@ -304,7 +266,43 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             clang-21 llvm-21 llvm-21-dev lld-21
           /usr/lib/llvm-21/bin/clang --version
+          zstd --version
           dpkg-architecture -qDEB_HOST_MULTIARCH
+
+      - name: Restore cached iPhoneOS.sdk tarball
+        if: needs.check-sdk-cache.outputs.has_sdk_url != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .ios-sdk-cache
+          key: zhiyu-ios-sdk-v1-zstd
+          fail-on-cache-miss: true
+
+      - name: Unpack cached iPhoneOS.sdk to runner temp
+        if: needs.check-sdk-cache.outputs.has_sdk_url != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_SRC="${RUNNER_TEMP}/ios-sdk-src"
+          rm -rf "${SDK_SRC}"
+          mkdir -p "${SDK_SRC}"
+          tar -xf .ios-sdk-cache/iPhoneOS.sdk.tar -C "${SDK_SRC}"
+          rm -rf .ios-sdk-cache
+          SDK_DIR="$(python3 - "${SDK_SRC}" <<'PY'
+          import pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          matches = sorted(
+              (p.parent for p in root.rglob("SDKSettings.json")),
+              key=lambda p: (0 if "iphoneos" in p.name.lower() and p.name.endswith(".sdk") else 1, len(p.parts)),
+          )
+          if not matches:
+              raise SystemExit(f"No SDKSettings.json found in {root}")
+          print(matches[0])
+          PY
+          )"
+          test -d "${SDK_DIR}"
+          test -f "${SDK_DIR}/SDKSettings.json"
+          echo "CACHED_IOS_SDK_DIR=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "Unpacked cached iPhoneOS.sdk -> ${SDK_DIR}"
 
       - name: Restore Apple cross-toolchain cache
         if: ${{ !inputs.clean_cache }}
@@ -413,15 +411,20 @@ jobs:
           echo "${APPLE_TC_DIR}/lib" | sudo tee /etc/ld.so.conf.d/apple-toolchain.conf >/dev/null
           sudo ldconfig
           mkdir -p "${OUTPUT_DIR}" "${CCACHE_DIR}"
+          EXTRA_ARGS=()
+          if [[ -n "${CACHED_IOS_SDK_DIR:-}" ]]; then
+            EXTRA_ARGS+=(--ios-sdk-dir "${CACHED_IOS_SDK_DIR}")
+          fi
           python3 tools/build-kernel-ci.py \
             --mode linux \
-            --version "${{ inputs.version || '26C62' }}" \
+            --version "${{ steps.meta.outputs.version }}" \
             --xnu-ref "${XNU_REF}" \
             --work-dir "${WORK_DIR}" \
             --output-dir "${OUTPUT_DIR}" \
             --platform-patches-dir "${PLATFORM_PATCHES_DIR}" \
             --apple-toolchain-dir "${APPLE_TC_DIR}" \
             --sdam-offset 0x60 \
+            "${EXTRA_ARGS[@]}" \
             2>&1 | tee "${OUTPUT_DIR}/build.log"
 
       - name: Clean temporary KDK headers and iPhoneOS SDK
@@ -429,7 +432,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf "${WORK_DIR}/out/x12377/kdk" "${WORK_DIR}/toolchains/linux/iPhoneOS.sdk" "${WORK_DIR}/toolchains/linux/ios-sdk-src" "${RUNNER_TEMP}/kdk" "${RUNNER_TEMP}/zhiyu-kdk"* "${RUNNER_TEMP}/zhiyu-sdk"* || true
+          rm -rf .ios-sdk-cache "${RUNNER_TEMP}/ios-sdk-src" "${WORK_DIR}/out/x12377/kdk" "${WORK_DIR}/toolchains/linux/iPhoneOS.sdk" "${WORK_DIR}/toolchains/linux/ios-sdk-src" "${RUNNER_TEMP}/kdk" "${RUNNER_TEMP}/zhiyu-kdk"* "${RUNNER_TEMP}/zhiyu-sdk"* || true
 
       - name: Prepare allowlisted release directory
         shell: bash
@@ -451,7 +454,197 @@ jobs:
       - name: Upload kernel artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zhiyu-kernel-${{ inputs.version || '26C62' }}-${{ runner.arch }}
+          name: zhiyu-kernel-${{ steps.meta.outputs.version }}-${{ runner.arch }}
+          path: |
+            ${{ runner.temp }}/release-assets/kernel.macho
+            ${{ runner.temp }}/release-assets/kernel.macho.sha256
+            ${{ runner.temp }}/release-assets/kernel-manifest.json
+            ${{ runner.temp }}/release-assets/build.log
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release on v* tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            ${{ runner.temp }}/release-assets/kernel.macho
+            ${{ runner.temp }}/release-assets/kernel.macho.sha256
+            ${{ runner.temp }}/release-assets/kernel-manifest.json
+            ${{ runner.temp }}/release-assets/build.log
+
+  build-macos:
+    name: Build kernel.macho (${{ inputs.runner }}, native fallback)
+    if: ${{ github.event_name == 'workflow_dispatch' && startsWith(inputs.runner, 'macos-') }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+
+    env:
+      OUTPUT_DIR: ${{ github.workspace }}/out/ci-kernel
+      CCACHE_MAXSIZE: 2G
+      XNU_REF: ${{ inputs.xnu_ref || 'zhiyu-12377.121.6' }}
+      PLATFORM_PATCHES_DIR: ${{ github.workspace }}/patches/platform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize runner temp paths
+        shell: bash
+        run: |
+          echo "WORK_DIR=${RUNNER_TEMP}/zhiyu-kernel-work" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=${RUNNER_TEMP}/ccache" >> "$GITHUB_ENV"
+
+      - name: Resolve build version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${{ inputs.version }}" ]]; then
+            VER="${{ inputs.version }}"
+          else
+            VER="26C62"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved build version: ${VER} | xnu_ref: ${XNU_REF}"
+
+      - name: Check and select Xcode with iPhoneOS.sdk >= 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::group::Xcode & SDK inventory"
+          ls -d /Applications/Xcode*.app || true
+          ACTIVE_VER="$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
+          ACTIVE_PATH="$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)"
+          ACTIVE_MAJOR="${ACTIVE_VER%%.*}"
+          if [[ -z "${ACTIVE_PATH}" || -z "${ACTIVE_VER}" || ! -f "${ACTIVE_PATH}/SDKSettings.json" || "${ACTIVE_MAJOR:-0}" -lt 17 ]]; then
+            SELECTED=""
+            for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+              if [[ -d "${app}/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs" ]]; then
+                SDK_JSON="$(find "${app}/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs" -maxdepth 2 -name SDKSettings.json 2>/dev/null | sort -V | tail -n 1 || true)"
+                if [[ -n "${SDK_JSON}" ]]; then
+                  CAND_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("Version","0"))' "${SDK_JSON}")"
+                  if [[ "${CAND_VER%%.*}" -ge 17 ]]; then
+                    SELECTED="${app}"
+                    break
+                  fi
+                fi
+              fi
+            done
+            if [[ -n "${SELECTED}" ]]; then
+              echo "Selecting ${SELECTED}/Contents/Developer"
+              sudo xcode-select -s "${SELECTED}/Contents/Developer"
+            fi
+          fi
+          xcodebuild -version
+          ls -la /Applications/Xcode*.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/ || true
+          SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)"
+          SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
+          echo "Active iPhoneOS SDK: ${SDK_VER:-missing} (${SDK_PATH:-none})"
+          echo "::endgroup::"
+          if [[ -z "${SDK_PATH}" || -z "${SDK_VER}" || ! -f "${SDK_PATH}/SDKSettings.json" ]]; then
+            echo "::error::Preinstalled iPhoneOS.sdk is missing on this macOS runner."
+            exit 1
+          fi
+          if [[ "${SDK_VER%%.*}" -lt 17 ]]; then
+            echo "::error::iPhoneOS SDK ${SDK_VER} is too old; xnu-12377.121.6 requires iPhoneOS 17 or later."
+            exit 1
+          fi
+
+      - name: Install minimal Homebrew host tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_ENV_HINTS: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKGS=()
+          for tool in unifdef ccache cmake ninja; do
+            if ! command -v "${tool}" >/dev/null 2>&1; then
+              PKGS+=("${tool}")
+            fi
+          done
+          if [[ "${#PKGS[@]}" -gt 0 ]]; then
+            brew install --quiet --force-bottle "${PKGS[@]}"
+          fi
+          echo "ccache: $(command -v ccache)"
+          echo "unifdef: $(command -v unifdef)"
+
+      - name: Restore ccache and git checkout cache
+        if: ${{ !inputs.clean_cache }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/ccache
+            ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/.git
+            ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/k27/xnu/.git
+          key: zhiyu-kernel-macos-${{ runner.arch }}-${{ env.XNU_REF }}-${{ hashFiles('tools/build-kernel-ci.py', 'patches/platform/*.patch') }}
+          restore-keys: |
+            zhiyu-kernel-macos-${{ runner.arch }}-${{ env.XNU_REF }}-
+            zhiyu-kernel-macos-${{ runner.arch }}-
+
+      - name: Validate KDK source availability
+        env:
+          INPUT_KDK_URL: ${{ inputs.kdk_url }}
+          SECRET_KDK_URL: ${{ secrets.KDK_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${INPUT_KDK_URL:-${SECRET_KDK_URL}}" ]]; then
+            echo "::error::No KDK URL provided. Configure repository secret KDK_URL (and optional KDK_SHA256 / KDK_AUTH_HEADER) or pass kdk_url."
+            exit 1
+          fi
+          echo "KDK source configured (value masked; DMG is extracted to runner temp and deleted immediately afterward)."
+
+      - name: Build and verify kernel.macho (native macOS)
+        env:
+          KDK_URL: ${{ inputs.kdk_url || secrets.KDK_URL }}
+          KDK_SHA256: ${{ secrets.KDK_SHA256 }}
+          KDK_AUTH_HEADER: ${{ secrets.KDK_AUTH_HEADER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${OUTPUT_DIR}" "${CCACHE_DIR}"
+          python3 tools/build-kernel-ci.py \
+            --mode macos \
+            --version "${{ steps.meta.outputs.version }}" \
+            --xnu-ref "${XNU_REF}" \
+            --work-dir "${WORK_DIR}" \
+            --output-dir "${OUTPUT_DIR}" \
+            --platform-patches-dir "${PLATFORM_PATCHES_DIR}" \
+            --sdam-offset 0x60 \
+            2>&1 | tee "${OUTPUT_DIR}/build.log"
+
+      - name: Clean temporary KDK headers
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${WORK_DIR}/out/x12377/kdk" "${RUNNER_TEMP}/kdk" "${RUNNER_TEMP}/zhiyu-kdk"* || true
+
+      - name: Prepare allowlisted release directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="${RUNNER_TEMP}/release-assets"
+          rm -rf "${STAGE}"
+          mkdir -p "${STAGE}"
+          for f in kernel.macho kernel.macho.sha256 kernel-manifest.json build.log; do
+            if [[ ! -f "${OUTPUT_DIR}/${f}" ]]; then
+              echo "::error::Expected output missing: ${OUTPUT_DIR}/${f}"
+              exit 1
+            fi
+            cp "${OUTPUT_DIR}/${f}" "${STAGE}/${f}"
+          done
+          ls -lh "${STAGE}"
+          (cd "${STAGE}" && shasum -a 256 -c kernel.macho.sha256)
+
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyu-kernel-${{ steps.meta.outputs.version }}
           path: |
             ${{ runner.temp }}/release-assets/kernel.macho
             ${{ runner.temp }}/release-assets/kernel.macho.sha256
