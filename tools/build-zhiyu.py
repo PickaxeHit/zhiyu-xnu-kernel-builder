@@ -48,7 +48,6 @@ DRIVERS_V016 = THIRD_PARTY / "drivers-v016"
 USERLAND_V016 = THIRD_PARTY / "userland"
 SUPPORT = ROOT / "tools/build-support"
 KC_DIR = SUPPORT / "kc"
-PREBUILT = ROOT / ".sources/erhai-prebuilt/extracted"
 OUT = ROOT / "out"
 GEN_SRC = OUT / "kext-build/gen-src"
 KEXT_OUT = OUT / "kext-build/kexts"
@@ -188,21 +187,42 @@ def generate_zhiyu_dpu_board_h(board_path: Path, out_h: Path) -> Path:
     return write_text_if_changed(out_h, "\n".join(lines))
 
 
+XNU_SRC = Path(os.environ.get("XNU_SRC", ROOT / ".sources/xnu"))
+
+
+def stage_xnu_priv_headers() -> Path:
+    """Stage only missing private headers from the open-source XNU tree (never shadowing SDK headers)."""
+    inc = GEN_SRC / "xnu-priv-inc"
+    mapping = {
+        "libkern/crypto/sha2.h": "libkern/libkern/crypto/sha2.h",
+        "libkern/crypto/aes.h": "libkern/libkern/crypto/aes.h",
+        "libkern/crypto/crypto_internal.h": "libkern/libkern/crypto/crypto_internal.h",
+        "libkern/crypto/register_crypto.h": "libkern/libkern/crypto/register_crypto.h",
+        "corecrypto": "EXTERNAL_HEADERS/corecrypto",
+        "sys/msgbuf.h": "bsd/sys/msgbuf.h",
+        "IOKit/pwr_mgt/IOPMPrivate.h": "iokit/IOKit/pwr_mgt/IOPMPrivate.h",
+    }
+    for dst_rel, src_rel in mapping.items():
+        dst = inc / dst_rel
+        src = (XNU_SRC / src_rel).resolve()
+        if not src.exists():
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.is_symlink() and dst.resolve() == src:
+            continue
+        if dst.exists() or dst.is_symlink():
+            dst.unlink()
+        dst.symlink_to(src)
+    return inc
+
+
 def build_arm_platform_standin() -> Path:
-    """Compile KeyStoreStandIn.o from v0.16.0 (fixes non-root coreautha kCapFileVault and
-    ACM credType 1/10 injection in aks_fv_verify_user_opts) while preserving 26C62-compatible
-    ARMPlatformStandIn objects (including AppleAudioClockLibs)."""
+    """Compile ALL ARMPlatformStandIn objects from source (using v0.16.0 KeyStoreStandIn.cpp
+    for non-root coreautha kCapFileVault + ACM credType 1/10 injection, and 26C62-compatible
+    ARMPlatformStandIn.cpp keeping AppleAudioClockLibs)."""
     target = KEXT_OUT / "ARMPlatformStandIn"
     target.mkdir(parents=True, exist_ok=True)
-    # Stage only libkern/crypto/sha2.h + EXTERNAL_HEADERS/corecrypto (avoid shadowing macOS SDK headers).
-    plat_inc = GEN_SRC / "platform/inc"
-    sha2_dst = plat_inc / "libkern/crypto/sha2.h"
-    sha2_dst.parent.mkdir(parents=True, exist_ok=True)
-    cc_dst = plat_inc / "corecrypto"
-    if not sha2_dst.exists():
-        sha2_dst.symlink_to((ROOT / ".sources/xnu/libkern/libkern/crypto/sha2.h").resolve())
-    if not cc_dst.exists():
-        cc_dst.symlink_to((ROOT / ".sources/xnu/EXTERNAL_HEADERS/corecrypto").resolve())
+    plat_inc = stage_xnu_priv_headers()
     ks_raw = (DRIVERS_V016 / "common/platform/KeyStoreStandIn.cpp").read_text()
     ks_shim = (
         "#include <sys/vnode.h>\n"
@@ -213,32 +233,183 @@ def build_arm_platform_standin() -> Path:
         "struct proc *current_proc(void);\n"
         "}\n"
     )
-    ks_src = write_text_if_changed(
-        GEN_SRC / "platform/KeyStoreStandIn.cpp",
-        ks_shim + ks_raw,
-    )
-    ks_listing = kb.compile_objects(
+    ks_src = write_text_if_changed(GEN_SRC / "platform/KeyStoreStandIn.cpp", ks_shim + ks_raw)
+    plat = DRIVERS / "common/platform"
+    spec = json.loads((plat / "ARMPlatformStandIn.json").read_text())
+    spec["libraries"]["com.apple.kec.corecrypto"] = "1.0"
+    return kb.compile_driver(
         "ARMPlatformStandIn",
-        [ks_src],
-        target,
+        [
+            plat / "ARMPlatformStandIn.cpp",
+            plat / "UsbCableKeys.cpp",
+            plat / "UsbHostStandIn.cpp",
+            DRIVERS / "common/smmu/Sm8750SmmuLock.cpp",
+            plat / "SepManagerStandIn.cpp",
+            ks_src,
+            plat / "DiagnosticDataReadOnly.cpp",
+        ],
         includes=[plat_inc],
         defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1"],
+        descriptor=spec,
+        out_root=KEXT_OUT,
     )
-    ks_obj = json.loads(ks_listing.read_text())[0]
-    prebuilt_dir = PREBUILT / "native-kexts/ARMPlatformStandIn"
-    prebuilt_objs = json.loads((prebuilt_dir / "objects.json").read_text())
-    merged = [
-        ks_obj if Path(p).name == "KeyStoreStandIn.o" else str(PREBUILT / Path(p).relative_to("/build"))
-        for p in prebuilt_objs
+
+
+def build_native_ram_block() -> Path:
+    return kb.compile_driver(
+        "NativeRamBlock",
+        [DRIVERS / "common/ramblock/NativeRamBlock.cpp"],
+        includes=[DRIVERS / "common/ramblock", DRIVERS / "common/block-io", DRIVERS_V016 / "common/include", stage_xnu_priv_headers()],
+        defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1"],
+        descriptor=DRIVERS / "common/ramblock/NativeRamBlock.json",
+        out_root=KEXT_OUT,
+    )
+
+
+def build_software_aes() -> Path:
+    crypto = DRIVERS / "common/crypto"
+    return kb.compile_driver(
+        "SoftwareAES",
+        [crypto / "NativeAES.cpp"],
+        includes=[crypto, stage_xnu_priv_headers()],
+        defines=["NATIVE_AES_DARWIN26=1"],
+        descriptor=crypto / "SoftwareAES.json",
+        out_root=KEXT_OUT,
+    )
+
+
+def stage_xnu_bsd_headers() -> Path:
+    """Create tiny shadow headers wrapping SDK headers + xnu_bsd_compat.h (zero XNU internal tree needed)."""
+    inc = GEN_SRC / "xnu-bsd-inc"
+    # Stage only a minimal sys/msgbuf.h wrapper using our verified ABI header.
+    msgbuf_h = inc / "sys/msgbuf.h"
+    msgbuf_h.parent.mkdir(parents=True, exist_ok=True)
+    write_text_if_changed(msgbuf_h, '#pragma once\n#include <xnu_bsd_compat.h>\n')
+    return inc
+
+
+def build_sm8750_dwc3(board: dict) -> Path:
+    usb = DRIVERS_V016 / "soc/usb"
+    gen = GEN_SRC / "usb"
+    gen.mkdir(parents=True, exist_ok=True)
+    tuning = board["usb"]["repeater"]["tuning"]
+    write_text_if_changed(
+        gen / "ErhaiUsbRepeater.inc",
+        "".join(f"{{0x{reg:02x}, 0x{val:02x}}},\n" for reg, val in tuning),
+    )
+    spec = json.loads((usb / "Sm8750Dwc3.json").read_text())
+    spec.setdefault("libraries", {})["org.erhai.driver.ARMPlatformStandIn"] = "1.0.0"
+    spec["libraries"]["org.erhai.driver.Sm8750Gpu"] = "1.0.0"
+    usb_net_src = write_text_if_changed(
+        gen / "Sm8750UsbNet.cpp",
+        '#include <xnu_bsd_compat.h>\n' + (usb / "Sm8750Dwc3/Sm8750UsbNet.cpp").read_text(),
+    )
+    return kb.compile_driver(
+        "Sm8750Dwc3",
+        [usb / "Sm8750Dwc3/Sm8750Dwc3.cpp", usb_net_src],
+        includes=[
+            gen,
+            usb / "Sm8750Dwc3",
+            GEN_SRC / "wifi",
+            DRIVERS / "soc/bluetooth",
+            DRIVERS / "soc/power/Sm8750Power",
+            DRIVERS_V016 / "common/include",
+            DRIVERS_V016 / "common/rpmh",
+            DRIVERS_V016 / "common/irq",
+            DRIVERS_V016 / "common/smmu",
+            stage_xnu_bsd_headers(),
+        ],
+        defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1"],
+        descriptor=spec,
+        out_root=KEXT_OUT,
+    )
+
+
+def build_sm8750_policy() -> Path:
+    pol = DRIVERS / "common/policy"
+    return kb.compile_driver(
+        "Sm8750Policy",
+        [pol / "Sm8750Policy/Sm8750Policy.cpp"],
+        includes=[pol / "Sm8750Policy", DRIVERS_V016 / "common/include", stage_xnu_priv_headers()],
+        defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1"],
+        descriptor=pol / "Sm8750Policy.json",
+        out_root=KEXT_OUT,
+    )
+
+
+def build_sm8750_wifi_net_and_airlink(wifi_inc: Path, base_kc: Path, kernel_path: Path) -> tuple[Path, Path]:
+    wifi_root = DRIVERS / "soc/wifi"
+    wifi = wifi_root / "Sm8750Wifi"
+    eth_src = write_text_if_changed(
+        GEN_SRC / "wifi/Sm8750WifiEthernet.cpp",
+        '#include <xnu_bsd_compat.h>\n' + (wifi / "Sm8750WifiEthernet.cpp").read_text(),
+    )
+    eth_spec = kb.compile_driver(
+        "Sm8750WifiEthernet",
+        [eth_src],
+        includes=[wifi_inc, wifi, wifi_root / "include", DRIVERS_V016 / "common/include", stage_xnu_bsd_headers()],
+        defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1"],
+        descriptor=wifi_root / "Sm8750WifiEthernet.json",
+        out_root=KEXT_OUT,
+    )
+
+    awdl_abi = wifi_root / "tooling/awdl-abi.py"
+    airlink = wifi_root / "Sm8750AirLink"
+    airlink_gen = GEN_SRC / "airlink-abi"
+    airlink_gen.mkdir(parents=True, exist_ok=True)
+    subprocess.run([sys.executable, str(awdl_abi), "check-kc", str(base_kc)], check=True)
+    subprocess.run([sys.executable, str(awdl_abi), "header", "--out", str(airlink_gen)], check=True)
+    al_srcs = [
+        write_text_if_changed(
+            GEN_SRC / f"airlink-src/{n}",
+            '#include <xnu_bsd_compat.h>\n' + (airlink / n).read_text(),
+        )
+        for n in (
+            "Sm8750AirLinkController.cpp",
+            "Sm8750AirLinkInterface.cpp",
+            "Sm8750AirLinkInfra.cpp",
+            "Sm8750SkywalkQueues.cpp",
+        )
     ]
-    out_listing = target / "objects.json"
-    out_listing.write_text(json.dumps(merged, indent=1) + "\n")
-    spec = json.loads((PREBUILT / "native-kexts/ARMPlatformStandIn.json").read_text())
-    spec["objects"] = str(out_listing)
-    spec["libraries"]["com.apple.kec.corecrypto"] = "1.0"
-    spec_path = KEXT_OUT / "ARMPlatformStandIn.json"
-    spec_path.write_text(json.dumps(spec, indent=2) + "\n")
-    return spec_path
+    al_spec = kb.compile_driver(
+        "Sm8750AirLink",
+        al_srcs,
+        includes=[airlink_gen, airlink, wifi_root / "include", DRIVERS_V016 / "common/include", stage_xnu_bsd_headers()],
+        defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1"],
+        descriptor=wifi_root / "Sm8750AirLink.json",
+        out_root=KEXT_OUT,
+    )
+    objcopy = shutil.which("llvm-objcopy") or "/usr/lib/llvm-21/bin/llvm-objcopy"
+    dispatch = "__ZN15OSMetaClassBase25_RESERVEDOSMetaClassBase3Ev=__ZN15OSMetaClassBase8DispatchE5IORPC"
+    al_objs = KEXT_OUT / "Sm8750AirLink"
+    for name in (
+        "Sm8750AirLinkController.o",
+        "Sm8750AirLinkInterface.o",
+        "Sm8750AirLinkInfra.o",
+        "Sm8750SkywalkQueues.o",
+    ):
+        obj = al_objs / name
+        remapped = obj.with_suffix(".remapped.o")
+        subprocess.run([objcopy, f"--redefine-sym={dispatch}", str(obj), str(remapped)], check=True)
+        remapped.replace(obj)
+    for cls in ("Sm8750AirLinkController", "Sm8750AirLinkInterface", "Sm8750AirLinkInfra"):
+        subprocess.run([sys.executable, str(awdl_abi), "check-object", "--class", cls, str(al_objs / f"{cls}.o")], check=True)
+    subprocess.run(
+        [
+            sys.executable, str(awdl_abi), "check-imports",
+            "--descriptor", str(wifi_root / "Sm8750AirLink.json"),
+            "--kernel", str(kernel_path),
+            str(base_kc),
+            *(str(al_objs / n) for n in (
+                "Sm8750AirLinkController.o",
+                "Sm8750AirLinkInterface.o",
+                "Sm8750AirLinkInfra.o",
+                "Sm8750SkywalkQueues.o",
+            )),
+        ],
+        check=True,
+    )
+    return eth_spec, al_spec
 
 
 def build_zhiyu_buttons(board: dict) -> Path:
@@ -288,20 +459,18 @@ def build_zhiyu_bluetooth(wifi_inc: Path) -> Path:
     write_text_if_changed(gen / "QcaCodec.h", qca)
     write_text_if_changed(gen / "BtBringup.h", (bt / "BtBringup.h").read_text())
     gen_bt_cpp = write_text_if_changed(gen / "Sm8750Bluetooth.cpp", (bt / "Sm8750Bluetooth.cpp").read_text())
-    spec_path = kb.compile_driver(
+    qbt_src = write_text_if_changed(
+        GEN_SRC / "bluetooth/QbtTty.c",
+        '#include <xnu_bsd_compat.h>\n' + (bt / "QbtTty.c").read_text(),
+    )
+    return kb.compile_driver(
         "Sm8750Bluetooth",
-        [gen_bt_cpp, bt / "BtFirmware.c", DRIVERS / "common/fat/FatVolume.c"],
-        includes=[gen, wifi_inc, bt, DRIVERS / "soc/power/Sm8750Power"],
+        [gen_bt_cpp, bt / "BtFirmware.c", qbt_src, DRIVERS / "common/fat/FatVolume.c"],
+        includes=[gen, wifi_inc, bt, DRIVERS / "soc/power/Sm8750Power", stage_xnu_bsd_headers()],
         defines=["U:TARGET_OS_OSX", "TARGET_OS_OSX=1"],
         descriptor=bt / "Sm8750Bluetooth.json",
         out_root=KEXT_OUT,
     )
-    spec = json.loads(spec_path.read_text())
-    objs_path = Path(spec["objects"])
-    objs = json.loads(objs_path.read_text())
-    objs.append(str(PREBUILT / "native-kexts/Sm8750Bluetooth/QbtTty.o"))
-    objs_path.write_text(json.dumps(objs, indent=1) + "\n")
-    return spec_path
 
 
 def build_zhiyu_display_and_dpu(board_path: Path, board: dict, base_kc: Path) -> tuple[Path, Path]:
@@ -3099,7 +3268,9 @@ def resolve_kernel_macho(cli_kernel: Path | None) -> Path:
         if not kernel.is_file():
             raise FileNotFoundError(f"ZHIYU_KERNEL_MACHO path not found: {kernel}")
         return kernel
-    return PREBUILT / "builder/out/k27/kernel.macho"
+    raise FileNotFoundError(
+        "No kernel.macho found; pass --kernel <path> or place CI output at out/ci-kernel-26C62/kernel.macho"
+    )
 
 
 def link_collection(base_kc: Path, out_kc: Path, native_overrides: dict[str, Path], kernel_path: Path | None = None) -> None:
@@ -3109,14 +3280,11 @@ def link_collection(base_kc: Path, out_kc: Path, native_overrides: dict[str, Pat
     keep = (ROOT / "kernel/config/desktop-kc-keep.txt").read_text().split()
     kernel = resolve_kernel_macho(kernel_path)
     print(f"Using kernel.macho: {kernel}")
-    objects_dir = PREBUILT / "native-kexts"
-
     specs_src: list[Path] = []
     for name in ZHIYU_MODULES:
-        if name in native_overrides:
-            specs_src.append(native_overrides[name])
-        else:
-            specs_src.append((PREBUILT / "persistent-kexts" if name == "NativeUfs" else objects_dir) / f"{name}.json")
+        if name not in native_overrides:
+            raise RuntimeError(f"Missing source-built kext spec for {name} (zero-prebuilt policy)")
+        specs_src.append(native_overrides[name])
 
     erhai_specs = [p for p in specs_src if not json.loads(p.read_text()).get("bundle", "").startswith("org.zhiyu.")]
     copyrights = {}
@@ -3133,7 +3301,9 @@ def link_collection(base_kc: Path, out_kc: Path, native_overrides: dict[str, Pat
 
     def resolve_obj(p_str: str) -> Path:
         p = Path(p_str)
-        return p if p.is_file() else (PREBUILT / p.relative_to("/build"))
+        if not p.is_file():
+            raise FileNotFoundError(f"Missing compiled kext object: {p}")
+        return p
 
     with tempfile.TemporaryDirectory(dir=OUT) as td:
         staging = Path(td)
@@ -3348,21 +3518,20 @@ def main() -> None:
     ], check=True)
 
     if args.skip_compile:
-        native_overrides = {
-            name: KEXT_OUT / f"{name}.json"
-            for name in (
-                "ARMPlatformStandIn", "NativeUfs", "ZhiyuButtons", "Sm8750Bluetooth", "ZhiyuDisplay", "ZhiyuDpu",
-                "Sm8750Gpu", "Sm8750Video", "Sm8750Wifi", "ZhiyuBacklight", "ZhiyuTouch",
-                "ZhiyuAdsp", "ZhiyuPower", "Sm8750Sensors", "Sm8750Thermal",
-                "ZhiyuAudio", "ZhiyuAudioOutput",
-            )
-        }
+        native_overrides = {name: KEXT_OUT / f"{name}.json" for name in ZHIYU_MODULES}
     else:
         disp_spec, dpu_spec = build_zhiyu_display_and_dpu(board_path, board, base_kc)
         adsp_spec, audio_spec, audio_out_spec = build_zhiyu_audio_stack(board)
+        wifi_eth_spec, airlink_spec = build_sm8750_wifi_net_and_airlink(wifi_inc, base_kc, resolve_kernel_macho(args.kernel))
         native_overrides = {
             "ARMPlatformStandIn": build_arm_platform_standin(),
             "NativeUfs": build_native_ufs(),
+            "NativeRamBlock": build_native_ram_block(),
+            "SoftwareAES": build_software_aes(),
+            "Sm8750Dwc3": build_sm8750_dwc3(board),
+            "Sm8750Policy": build_sm8750_policy(),
+            "Sm8750WifiEthernet": wifi_eth_spec,
+            "Sm8750AirLink": airlink_spec,
             "ZhiyuButtons": build_zhiyu_buttons(board),
             "Sm8750Bluetooth": build_zhiyu_bluetooth(wifi_inc),
             "ZhiyuDisplay": disp_spec,

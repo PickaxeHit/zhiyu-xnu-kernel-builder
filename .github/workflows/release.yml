@@ -16,6 +16,16 @@ on:
         required: false
         type: boolean
         default: false
+      build_apfs_ko:
+        description: "Also build pinned apfs-6.14.0-29-generic.ko from linux-apfs-rw + Ubuntu headers"
+        required: false
+        type: boolean
+        default: false
+      build_userland:
+        description: "Also build userland + TurnipMetal.bundle (requires secret MACOS_SDK_URL)"
+        required: false
+        type: boolean
+        default: false
       kernel_runner:
         description: "Runner for kernel build"
         required: false
@@ -67,15 +77,21 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             clang lld llvm make g++ python3 zstd device-tree-compiler
 
-      - name: Verify Python syntax & CLI entrypoints
+      - name: Verify zero prebuilt references & Python syntax
         run: |
           set -euo pipefail
+          if grep -rn "erhai-prebuilt" tools/ boards/ drivers/ shim/ image/ boot/; then
+            echo "::error::Found forbidden erhai-prebuilt reference!"
+            exit 1
+          fi
           python3 -m compileall -q tools image boot/adt
           python3 tools/build-kernel-ci.py --self-test
           python3 tools/assemble-local.py --help >/dev/null
           python3 tools/extract-zuxos-fw.py --help >/dev/null
           python3 tools/build-zhiyu.py --help >/dev/null
           python3 tools/build-rootfs.py --help >/dev/null
+          python3 tools/build-userland.py --help >/dev/null
+          python3 tools/build-host-tools.py --help >/dev/null
 
       - name: Build bare-metal zhiyu-xnu-shim & run unit tests
         run: |
@@ -97,6 +113,66 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build-host-tools:
+    name: Build APFS host tools from source
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install host build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            gcc make patch git python3 curl dpkg-dev libz-dev
+
+      - name: Optionally fetch pinned Ubuntu 6.14.0-29-generic kernel headers
+        if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || inputs.build_apfs_ko }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, pathlib, subprocess, tomllib, urllib.request
+          lock = tomllib.loads(pathlib.Path("pins/image-tools.lock.toml").read_text())["guest"]
+          dest = pathlib.Path("out/guest-root")
+          debs = pathlib.Path("out/guest-debs")
+          dest.mkdir(parents=True, exist_ok=True)
+          debs.mkdir(parents=True, exist_ok=True)
+          for item in lock["debs"]:
+              if "headers" not in item["filename"]:
+                  continue
+              out = debs / item["filename"]
+              for url in (item["url"], item.get("mirror", "")):
+                  if not url:
+                      continue
+                  try:
+                      urllib.request.urlretrieve(url, out)
+                      break
+                  except Exception as exc:
+                      print(f"warn: {url} failed: {exc}")
+              digest = hashlib.sha256(out.read_bytes()).hexdigest()
+              if digest != item["sha256"]:
+                  raise SystemExit(f"{out}: sha256 {digest} != {item['sha256']}")
+              subprocess.run(["dpkg-deb", "-x", str(out), str(dest)], check=True)
+          PY
+
+      - name: Build macho-inventory, mkapfs, apfsck (and apfs.ko if headers fetched)
+        run: |
+          set -euo pipefail
+          python3 tools/build-host-tools.py --out out/host-tools --guest-root out/guest-root
+          ls -lh out/host-tools/
+
+      - name: Upload host-tools artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyu-host-tools
+          path: |
+            out/host-tools/*
+          if-no-files-found: error
+          retention-days: 30
+
   kernel:
     name: Build XNU kernel.macho
     if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.build_kernel) }}
@@ -107,10 +183,54 @@ jobs:
       xnu_ref: ${{ inputs.xnu_ref || 'zhiyu-12377.121.6' }}
     secrets: inherit
 
+  build-userland:
+    name: Build userland from source (optional, requires MACOS_SDK_URL)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_userland }}
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/yzddmr6/erhai-macos-build:72bd104aabefd5bd
+    timeout-minutes: 25
+    env:
+      MACOS_SDK_URL: ${{ secrets.MACOS_SDK_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch private macOS SDK
+        run: |
+          set -euo pipefail
+          if [[ -z "${MACOS_SDK_URL}" ]]; then
+            echo "::error::Configure secret MACOS_SDK_URL to build userland binaries in CI."
+            exit 1
+          fi
+          mkdir -p .sources/macos-sdk
+          curl -fsSL "${MACOS_SDK_URL}" -o /tmp/macos-sdk.tar.zst
+          tar --use-compress-program=zstd -xf /tmp/macos-sdk.tar.zst -C .sources/macos-sdk --strip-components=1
+          rm -f /tmp/macos-sdk.tar.zst
+
+      - name: Cross-compile all userland binaries & bundles
+        run: |
+          set -euo pipefail
+          python3 tools/build-userland.py --native --sdk .sources/macos-sdk
+
+      - name: Clean temporary macOS SDK
+        if: always()
+        run: rm -rf .sources/macos-sdk
+
+      - name: Upload userland artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyu-userland
+          path: |
+            out/userland-build/install/**
+          if-no-files-found: error
+          retention-days: 30
+
   package-and-release:
     name: Package single-repo release bundle
-    needs: [validate-and-build-shim, kernel]
-    if: ${{ !cancelled() && needs.validate-and-build-shim.result == 'success' && (needs.kernel.result == 'success' || needs.kernel.result == 'skipped') && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || github.event_name == 'workflow_dispatch') }}
+    needs: [validate-and-build-shim, build-host-tools, kernel, build-userland]
+    if: ${{ !cancelled() && needs.validate-and-build-shim.result == 'success' && needs.build-host-tools.result == 'success' && (needs.kernel.result == 'success' || needs.kernel.result == 'skipped') && (needs.build-userland.result == 'success' || needs.build-userland.result == 'skipped') && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -126,11 +246,17 @@ jobs:
             sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends zstd
           fi
 
-      - name: Download shim artifact
+      - name: Download shim & host-tools artifacts
         uses: actions/download-artifact@v4
         with:
           name: zhiyu-shim
           path: dist/out
+
+      - name: Download host-tools artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: zhiyu-host-tools
+          path: dist/out/host-tools
 
       - name: Download kernel artifact (when built)
         if: needs.kernel.result == 'success'
@@ -139,11 +265,18 @@ jobs:
           name: zhiyu-kernel-${{ inputs.version || '26C62' }}
           path: dist/kernel
 
+      - name: Download userland artifact (when built)
+        if: needs.build-userland.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: zhiyu-userland
+          path: dist/out/userland-build/install
+
       - name: Assemble open-source release bundle
         id: bundle
         env:
-          INPUT_VER: ${{ inputs.version }}
           HAS_KERNEL: ${{ needs.kernel.result == 'success' }}
+          HAS_USERLAND: ${{ needs.build-userland.result == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -159,15 +292,20 @@ jobs:
           mkdir -p "${STAGE}"
 
           cp -a VERSION README.md boards boot docs drivers image kernel patches pins shim third_party tools "${STAGE}/"
-          mkdir -p "${STAGE}/out"
+          mkdir -p "${STAGE}/out/host-tools"
           cp -a dist/out/zhiyu-xnu-shim.bin "${STAGE}/out/"
+          cp -a dist/out/host-tools/* "${STAGE}/out/host-tools/"
 
           if [[ "${HAS_KERNEL}" == "true" && -f dist/kernel/kernel.macho ]]; then
             mkdir -p "${STAGE}/prebuilt/kernel"
             cp -a dist/kernel/kernel.macho dist/kernel/kernel.macho.sha256 dist/kernel/kernel-manifest.json "${STAGE}/prebuilt/kernel/"
           fi
 
-          # Strip caches/temp files; guarantee no secrets or Apple/Lenovo binaries ship.
+          if [[ "${HAS_USERLAND}" == "true" && -d dist/out/userland-build/install ]]; then
+            mkdir -p "${STAGE}/out/userland-build"
+            cp -a dist/out/userland-build/install "${STAGE}/out/userland-build/"
+          fi
+
           find "${STAGE}" \( -name '__pycache__' -o -name '*.pyc' -o -name '.DS_Store' \) -exec rm -rf {} +
 
           mkdir -p release
@@ -177,7 +315,6 @@ jobs:
           ls -lh release/
 
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
 
       - name: Upload release bundle artifact
         uses: actions/upload-artifact@v4

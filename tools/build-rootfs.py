@@ -33,8 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 IMAGE_DIR = ROOT / "image"
 APPLE_CACHE = ROOT / ".sources/inputs/apple/26C62"
 VENDOR_FW = ROOT / ".sources/vendor-fw-zhiyu"
-PREBUILT_TOOLS = ROOT / ".sources/erhai-prebuilt/extracted/host-tools"
-PREBUILT_USERLAND = ROOT / ".sources/erhai-prebuilt/extracted/userland"
+HOST_TOOLS_DIR = ROOT / "out/host-tools"
+USERLAND_INSTALL = ROOT / "out/userland-build/install"
 GUEST_ROOT = ROOT / ".sources/apfs-guest/root"
 BOARD_TOML = ROOT / "boards/zhiyu/board.toml"
 FW_MANIFEST = ROOT / "boards/zhiyu/vendor-firmware.toml"
@@ -234,22 +234,18 @@ def build_recipe(
         target = Path("System/Library/Extensions/TurnipMetal.bundle") / src.relative_to(bundle)
         add(src, target.as_posix(), mode=src.stat().st_mode & 0o777)
 
-    # 5. Prebuilt SM8750 Wi-Fi control/supplicant services (excluding legacy wcn7860-firmware daemon)
-    wifi_root = PREBUILT_USERLAND / "wifi/install"
-    for src in sorted(p for p in wifi_root.rglob("*") if p.is_file()):
-        rel = src.relative_to(wifi_root).as_posix()
+    # 5. Source-built SM8750/zhiyu userland (Wi-Fi services, VideoService, thermald, usb-shell, osk, gop-shot)
+    if not USERLAND_INSTALL.is_dir():
+        raise FileNotFoundError(
+            f"Missing source-built userland at {USERLAND_INSTALL}; run tools/build-userland.py first"
+        )
+    for src in sorted(p for p in USERLAND_INSTALL.rglob("*") if p.is_file()):
+        rel = src.relative_to(USERLAND_INSTALL).as_posix()
         if any(rel == pref or rel.startswith(pref) for pref in SKIP_WIFI_PREFIXES):
             continue
-        mode = 0o755 if rel.startswith("usr/local/libexec/") else 0o644
-        add(src, rel, mode=mode)
-
-    # 6. Board-neutral SM8750 utilities (thermald, usb-shell, osk, gop-shot)
-    util_root = PREBUILT_USERLAND / "utilities/install"
-    for src in sorted(p for p in util_root.rglob("*") if p.is_file()):
-        rel = src.relative_to(util_root).as_posix()
         if any(rel == pref or rel.startswith(pref) for pref in SKIP_UTILITY_PREFIXES):
             continue
-        mode = 0o755 if rel in UTILITY_EXECS else 0o644
+        mode = 0o755 if (rel.startswith("usr/local/libexec/") or rel in UTILITY_EXECS) else 0o644
         add(src, rel, mode=mode)
 
     # 7. Core boot/persist/relocation scripts & LaunchDaemons (in-repo image/)
@@ -315,7 +311,7 @@ def main() -> None:
 
     busybox = find_static_busybox()
     os.environ["PATH"] = f"{busybox.parent}:{os.environ.get('PATH', '')}"
-    os.environ["APFS_PREBUILT_DIR"] = str(PREBUILT_TOOLS.resolve())
+    os.environ["APFS_PREBUILT_DIR"] = str(HOST_TOOLS_DIR.resolve())
     os.environ["APFS_GUEST_ROOT"] = str(GUEST_ROOT.resolve())
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 

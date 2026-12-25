@@ -149,7 +149,15 @@ def main():
             os_version = str(board["boot"].get("os_version", "15"))
             os_patch = str(board["boot"].get("os_patch", "2025-06-05"))
             if not args.avb_key.is_file():
-                raise SystemExit(f"AVB key not found: {args.avb_key}")
+                if args.avb_key == DEFAULT_AVB_KEY:
+                    args.avb_key.parent.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(
+                        ["/usr/bin/openssl", "genrsa", "-out", str(args.avb_key), "4096"],
+                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    )
+                    print(f"  Generated local AVB test key: {args.avb_key}")
+                else:
+                    raise SystemExit(f"AVB key not found: {args.avb_key}")
             combined = bytearray(shim_raw) + bytes(shim_image_size - len(shim_raw)) + bundle
             new_size = (len(combined) + 4095) & ~4095
             combined += bytes(new_size - len(combined))

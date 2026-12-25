@@ -180,6 +180,10 @@ m3_kernel_args = [
 #   - UniXNU USB gadget keyboard:   VID 0x1af4 (6900), PID 0x5055 (20565)
 keyboard_types = { "25266-6127-0" = 40, "20565-6900-0" = 40 }
 
+[usb.repeater]
+# SM8750 eUSB2 repeater tuning (amplitude, disconnect threshold, squelch, pre-emphasis)
+tuning = [[0x51, 0x0b], [0x53, 0x07], [0x54, 0x04], [0x57, 0x03]]
+
 [display.panel]
 model = "CSOT NT36526"
 chromaticity = { red = [0.680, 0.320], green = [0.265, 0.690], blue = [0.150, 0.060], white = [0.3127, 0.3290] }
