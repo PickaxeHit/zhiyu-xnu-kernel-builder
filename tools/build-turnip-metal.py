@@ -283,13 +283,14 @@ def run_hazards_test() -> None:
     tmp_dir.mkdir(parents=True, exist_ok=True)
     out_bin = tmp_dir / "test_hazards"
     env = dict(os.environ, TMPDIR=str(tmp_dir))
+    hazards_cpp = THIRD_PARTY / "tests/metal/hazards.cpp"
     subprocess.run(
         [
             "clang++",
             "-std=c++20",
             "-I",
             str(STAGE / "userland/metal/driver"),
-            str(UPSTREAM / "tests/metal/hazards.cpp"),
+            str(hazards_cpp),
             "-o",
             str(out_bin),
         ],
@@ -301,13 +302,58 @@ def run_hazards_test() -> None:
 
 
 def prepare_mesa() -> None:
+    import tomllib
+
     store = BUILD / "metal-backend/store"
     tree = BUILD / "metal-backend/mesa"
+    pin = tomllib.loads((ROOT / "pins/mesa.lock.toml").read_text())["source"]
     if not store.is_dir():
-        raise FileNotFoundError(f"Missing Mesa bare store: {store}")
+        store.parent.mkdir(parents=True, exist_ok=True)
+        print(f"[metal] Fetching pinned Mesa bare store {pin['commit'][:12]}...")
+        subprocess.run(["git", "init", "--bare", str(store)], check=True)
+        subprocess.run(["git", "-C", str(store), "remote", "add", "origin", pin["url"]], check=True)
+        subprocess.run(["git", "-C", str(store), "fetch", "--depth=1", "origin", pin["commit"]], check=True)
+        subprocess.run(["git", "-C", str(store), "update-ref", f"refs/heads/pinned", pin["commit"]], check=True)
     backend = runpy.run_path(str(STAGE / "tools/build-support/metal_backend.py"))
     backend["prepare"](store, tree)
     print(f"Prepared Mesa tree at {tree}")
+
+
+def prepare_metal_llvm() -> None:
+    import hashlib
+    import tarfile
+    import tomllib
+    import urllib.request
+
+    llvm_dir = BUILD / "metal-compiler/llvm"
+    lock = tomllib.loads((ROOT / "pins/metal-compiler.lock.toml").read_text())["llvm"]
+    ver = lock["version"]
+    url_tmpl = lock["url"]
+    archives = lock["sha256"]
+    llvm_dir.mkdir(parents=True, exist_ok=True)
+    for name, expected in archives.items():
+        stamp = llvm_dir / f"{name}.sha256"
+        extracted = llvm_dir / name
+        if stamp.is_file() and stamp.read_text().strip() == expected and extracted.is_dir():
+            continue
+        tar_path = llvm_dir / f"{name}-{ver}.src.tar.xz"
+        url = url_tmpl.format(name=name)
+        print(f"[metal] Downloading {url}...")
+        urllib.request.urlretrieve(url, tar_path)
+        with tar_path.open("rb") as f:
+            actual = hashlib.file_digest(f, "sha256").hexdigest()
+        if actual != expected:
+            tar_path.unlink(missing_ok=True)
+            raise RuntimeError(f"{tar_path}: sha256 {actual} != expected {expected}")
+        shutil.rmtree(extracted, ignore_errors=True)
+        with tarfile.open(tar_path) as tf:
+            tf.extractall(llvm_dir)
+        unpacked = llvm_dir / f"{name}-{ver}.src"
+        if unpacked.is_dir():
+            unpacked.rename(extracted)
+        stamp.write_text(expected + "\n")
+        tar_path.unlink(missing_ok=True)
+        print(f"[metal] Unpacked {name} ({ver}) -> {extracted}")
 
 
 def native_run(cmd: list[str], jobs: int) -> None:
@@ -316,16 +362,29 @@ def native_run(cmd: list[str], jobs: int) -> None:
     CCACHE.mkdir(parents=True, exist_ok=True)
     tc_bin = APPLE_TOOLCHAIN / "bin"
     tc_lib = APPLE_TOOLCHAIN / "lib"
-    if not (tc_bin / "aarch64-apple-darwin-ld").is_file() and not shutil.which("aarch64-apple-darwin-ld"):
-        raise FileNotFoundError(
-            f"Missing native Apple cross-linker at {tc_bin / 'aarch64-apple-darwin-ld'}; "
-            "run `python3 tools/build-apple-toolchain.py` once (zero Docker)."
-        )
+    apple_ld = tc_bin / "aarch64-apple-darwin-ld"
+    if not apple_ld.is_file():
+        found_ld = shutil.which("aarch64-apple-darwin-ld")
+        if not found_ld:
+            raise FileNotFoundError(
+                f"Missing native Apple cross-linker at {apple_ld}; "
+                "run `python3 tools/build-apple-toolchain.py` once (zero Docker)."
+            )
+        apple_ld = Path(found_ld)
+    llvm_bin = Path(os.environ.get("LLVM_BIN", "/usr/lib/llvm-21/bin"))
+    if not (llvm_bin / "clang").is_file():
+        found_clang = shutil.which("clang-21") or shutil.which("clang")
+        if not found_clang:
+            raise FileNotFoundError("Missing clang (install clang-21 or set LLVM_BIN)")
+        llvm_bin = Path(found_clang).resolve().parent
     env = dict(os.environ)
     env["HOME"] = str(BUILD)
     env["TMPDIR"] = str(BUILD / "graphics-tmp")
     env["CCACHE_DIR"] = str(CCACHE)
     env["MACOS_SDK"] = str(SDK.resolve())
+    env["METAL_BUILD_ROOT"] = str(BUILD.resolve())
+    env["LLVM_BIN"] = str(llvm_bin)
+    env["APPLE_LD"] = str(apple_ld)
     env["TOOLCHAIN"] = TOOLCHAIN_ID
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONHASHSEED"] = "1"
@@ -362,6 +421,7 @@ def main() -> None:
         prepare_mesa()
         native_run(["python3", str(STAGE / "tools/build-support/metal_backend.py")], args.jobs)
     if args.step in ("all", "compiler"):
+        prepare_metal_llvm()
         native_run(["python3", str(STAGE / "tools/build-support/metal_compiler.py")], args.jobs)
     if args.step in ("all", "driver"):
         native_run(

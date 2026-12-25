@@ -290,8 +290,9 @@ def compile_objects(
     else:
         objs = [build_one(s) for s in sources]
 
+    rel_objs = [os.path.relpath(Path(o).resolve(), target_dir.resolve()) for o in objs]
     listing = target_dir / "objects.json"
-    listing.write_text(json.dumps(objs, indent=1) + "\n")
+    listing.write_text(json.dumps(rel_objs, indent=1) + "\n")
     return listing
 
 
@@ -318,11 +319,20 @@ def compile_driver(
             check=True,
         )
         objects = coalesced_dir / "objects.json"
+        # Normalize coalesced objects.json entries relative to coalesced_dir for portability.
+        raw_coal = json.loads(objects.read_text())
+        rel_coal = []
+        for entry in raw_coal:
+            ep = Path(entry)
+            if not ep.is_absolute():
+                ep = (coalesced_dir / ep).resolve()
+            rel_coal.append(os.path.relpath(ep.resolve(), coalesced_dir.resolve()))
+        objects.write_text(json.dumps(rel_coal, indent=1) + "\n")
 
     if descriptor is None:
         raise ValueError(f"Missing descriptor for {name}")
     spec = json.loads(descriptor.read_text()) if isinstance(descriptor, Path) else dict(descriptor)
-    spec["objects"] = str(objects)
+    spec["objects"] = os.path.relpath(objects.resolve(), out_root.resolve())
     spec_path = out_root / f"{name}.json"
     spec_path.write_text(json.dumps(spec, indent=2) + "\n")
     print(f"[kext] Built {name}: {len(json.loads(objects.read_text()))} object(s) -> {spec_path}")

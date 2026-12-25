@@ -16,8 +16,9 @@ import subprocess
 PROJECT = Path(__file__).resolve().parents[2]
 METAL = PROJECT / 'userland/metal'
 SDK = Path(os.environ.get('MACOS_SDK', '/macos-sdk'))
-LLVM = Path('/usr/lib/llvm-21/bin')
-LD = '/opt/apple-toolchain/bin/aarch64-apple-darwin-ld'
+LLVM = Path(os.environ.get('LLVM_BIN', '/usr/lib/llvm-21/bin'))
+LD = os.environ.get('APPLE_LD', '/opt/apple-toolchain/bin/aarch64-apple-darwin-ld')
+CCACHE = shutil.which('ccache')
 DEPLOYMENT, SDK_VERSION = '26.0', '26.1'
 PRINCIPAL = '_OBJC_CLASS_$_TurnipMetalDevice'
 
@@ -49,7 +50,7 @@ def compile_units(vulkan, objects):
     for stale in objects.glob('*.o'):
         if stale.name not in wanted:
             stale.unlink()
-    compiler = ['/usr/bin/ccache', LLVM / 'clang++'] if Path('/usr/bin/ccache').exists() else [LLVM / 'clang++']
+    compiler = [CCACHE, LLVM / 'clang++'] if CCACHE else [LLVM / 'clang++']
     with ThreadPoolExecutor(int(os.environ.get('JOBS', '6'))) as pool:
         list(pool.map(lambda unit: run(*compiler, *FLAGS, '-I', vulkan, '-c', unit, '-o', objects / (unit.stem + '.o')), units))
     return [objects / (unit.stem + '.o') for unit in units]

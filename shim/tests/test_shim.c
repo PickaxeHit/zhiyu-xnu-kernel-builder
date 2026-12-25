@@ -186,8 +186,8 @@ int main(void)
     /* Test 3: Real XNU Mach-O (if present via TEST_KERNEL_MACHO or out/ci-kernel-26C62/kernel.macho) */
     const char *k_env = getenv("TEST_KERNEL_MACHO");
     const char *kpaths[] = {
-        k_env ? k_env : "/nosnap/zhiyu-xnu-projects/out/ci-kernel-26C62/kernel.macho",
-        "/nosnap/zhiyu-xnu-projects/out/zhiyu-kc.bin",
+        k_env ? k_env : "../out/ci-kernel-26C62/kernel.macho",
+        "../out/zhiyu-kc.bin",
     };
     for (size_t i = 0; i < 2; ++i) {
         size_t klen = 0;
@@ -207,7 +207,7 @@ int main(void)
 
     /* Test 4: Real generated zhiyu-m1.adt end-to-end dynamic patching */
     size_t real_adt_len = 0;
-    uint8_t *real_adt = read_file("/nosnap/zhiyu-xnu-projects/out/zhiyu-m1.adt", &real_adt_len);
+    uint8_t *real_adt = read_file("../out/zhiyu-m1.adt", &real_adt_len);
     if (real_adt) {
         size_t cap = real_adt_len + ZHIYU_ADT_EXTRA_BYTES;
         uint8_t *work = (uint8_t *)malloc(cap);
@@ -238,7 +238,7 @@ int main(void)
 
     /* Test 5: Real generated zhiyu-m2.adt (PackedRAMDisk + TrustCache + GpuAddon + root-matching) */
     size_t m2_adt_len = 0;
-    uint8_t *m2_adt = read_file("/nosnap/zhiyu-xnu-projects/out/zhiyu-m2.adt", &m2_adt_len);
+    uint8_t *m2_adt = read_file("../out/zhiyu-m2.adt", &m2_adt_len);
     if (m2_adt) {
         size_t cap = m2_adt_len + ZHIYU_ADT_EXTRA_BYTES;
         uint8_t *work = (uint8_t *)malloc(cap);
@@ -415,8 +415,8 @@ int main(void)
 
     /* Test 9: Real zhiyu-kc.bin LZ4 round-trip + Mach-O parse */
     {
-        const char *kc_path = "/nosnap/zhiyu-xnu-projects/out/zhiyu-kc.bin";
-        const char *lz4_path = "/nosnap/zhiyu-xnu-projects/out/tmp/test_kc.lz4";
+        const char *kc_path = "../out/zhiyu-kc.bin";
+        const char *lz4_path = "../out/tmp/test_kc.lz4";
         size_t raw_len = 0;
         uint8_t *raw = read_file(kc_path, &raw_len);
         if (raw) {
@@ -518,7 +518,7 @@ int main(void)
 
         /* Test 12: Apply derived identity onto real out/zhiyu.adt (placeholder ECID) */
         size_t z_len = 0;
-        uint8_t *z_adt = read_file("/nosnap/zhiyu-xnu-projects/out/zhiyu.adt", &z_len);
+        uint8_t *z_adt = read_file("../out/zhiyu.adt", &z_len);
         if (z_adt) {
             size_t cap = z_len + ZHIYU_ADT_EXTRA_BYTES;
             uint8_t *work = (uint8_t *)malloc(cap);

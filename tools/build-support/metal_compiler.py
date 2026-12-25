@@ -12,11 +12,13 @@ import shlex
 import shutil
 import subprocess
 
-ROOT = Path('/build/metal-compiler')
-TURNIP = Path('/build/metal-backend/compiler')
+BUILD_ROOT = Path(os.environ.get('METAL_BUILD_ROOT', '/build'))
+ROOT = BUILD_ROOT / 'metal-compiler'
+TURNIP = BUILD_ROOT / 'metal-backend/compiler'
 SOURCES = Path(__file__).resolve().parents[2] / 'userland/metal/compiler'
-LLVM = Path('/usr/lib/llvm-21/bin')
-LINKER = '/opt/apple-toolchain/bin/aarch64-apple-darwin-ld'
+LLVM = Path(os.environ.get('LLVM_BIN', '/usr/lib/llvm-21/bin'))
+LINKER = os.environ.get('APPLE_LD', '/opt/apple-toolchain/bin/aarch64-apple-darwin-ld')
+CCACHE = shutil.which('ccache')
 LLVM_LIBRARIES = ('BitReader', 'Core', 'Remarks', 'BitstreamReader', 'BinaryFormat', 'TargetParser', 'Support', 'Demangle')
 WARNINGS = ('-Wall', '-Werror')
 
@@ -29,7 +31,8 @@ def build_llvm(sdk, target, jobs):
     build = ROOT / 'llvm-build'
     options = dict(
         CMAKE_SYSTEM_NAME='Darwin', CMAKE_SYSTEM_PROCESSOR='arm64', CMAKE_OSX_SYSROOT=sdk, CMAKE_BUILD_TYPE='MinSizeRel', CMAKE_C_COMPILER=LLVM / 'clang',
-        CMAKE_CXX_COMPILER=LLVM / 'clang++', CMAKE_C_COMPILER_LAUNCHER='/usr/bin/ccache', CMAKE_CXX_COMPILER_LAUNCHER='/usr/bin/ccache',
+        CMAKE_CXX_COMPILER=LLVM / 'clang++',
+        **({'CMAKE_C_COMPILER_LAUNCHER': CCACHE, 'CMAKE_CXX_COMPILER_LAUNCHER': CCACHE} if CCACHE else {}),
         CMAKE_ASM_COMPILER=LLVM / 'clang', CMAKE_AR=LLVM / 'llvm-ar', CMAKE_RANLIB=LLVM / 'llvm-ranlib', CMAKE_C_FLAGS=shlex.join(target), CMAKE_CXX_FLAGS=shlex.join(target),
         CMAKE_TRY_COMPILE_TARGET_TYPE='STATIC_LIBRARY', LLVM_NATIVE_TOOL_DIR=LLVM, LLVM_TABLEGEN=LLVM / 'llvm-tblgen',
         LLVM_HOST_TRIPLE='arm64e-apple-darwin25', LLVM_TARGETS_TO_BUILD='', LLVM_BUILD_TOOLS='OFF', LLVM_INCLUDE_TESTS='OFF', LLVM_INCLUDE_UTILS='OFF',
@@ -50,8 +53,9 @@ def build_llvm(sdk, target, jobs):
 def compile_sources(flags, objects, jobs):
     objects.mkdir(exist_ok=True)
     pairs = [(source, objects / (source.stem + '.o')) for source in sorted(SOURCES.glob('*.cpp'))]
+    compiler = [CCACHE, LLVM / 'clang++'] if CCACHE else [LLVM / 'clang++']
     with ThreadPoolExecutor(int(jobs)) as pool:
-        list(pool.map(lambda pair: run('/usr/bin/ccache', LLVM / 'clang++', *flags, '-c', pair[0], '-o', pair[1]), pairs))
+        list(pool.map(lambda pair: run(*compiler, *flags, '-c', pair[0], '-o', pair[1]), pairs))
     return [target for _, target in pairs]
 
 

@@ -20,24 +20,29 @@ Self-contained native **macOS 27.3 (`26C62` / `mac17j`)** port, scripts, drivers
 - `patches/platform/` — Platform kernel patches (`armcpu-spi-counts.patch`, `armdt-options.patch`)
 - `docs/` — [PORTING-LOG.md](docs/PORTING-LOG.md), [LOCAL-BUILD-ARCHITECTURE.md](docs/LOCAL-BUILD-ARCHITECTURE.md), [kernel-ci.md](docs/kernel-ci.md), [PROVENANCE.md](docs/PROVENANCE.md)
 
-## Quick Start (Local Linux x86_64 Assembly)
+## Quick Start (Zero-Compile Local Linux x86_64 Assembly)
+
+Download and extract the CI release bundle (`zhiyu-macos-<tag>.tar.zst`), which already contains `kernel.macho`, all 22 compiled kexts, `zhiyu-xnu-shim.bin`, minimal userland, `TurnipMetal.bundle`, and APFS host tools (`mkapfs`, `apfsck`, `macho-inventory`, `apfs.ko`). **No local compiler, SDK, KDK, XNU tree, or Docker is needed.**
+
+Host packages: `python3`, `debugfs` (`e2fsprogs`), `liblzfse1`, `dpkg`, `qemu-system-x86_64`, `busybox-static`, `fastboot`.
 
 ```bash
-# 1. Extract all 14 stock firmware files from ZUXOS 9008 image/ (no root, no loop mount)
-python3 tools/extract-zuxos-fw.py --images-dir /path/to/TB378_ZUXOS_2.0.10.252_Tool/image --strict-sha
+# 1. Preflight check
+python3 tools/assemble-local.py --check --fetch-apple --images-dir /path/to/TB378_ZUXOS_2.0.10.252_Tool/image
 
-# 2. Preflight check
-python3 tools/assemble-local.py --check --images-dir /path/to/TB378_ZUXOS_2.0.10.252_Tool/image
+# 2. First full zero-compile assembly (add --no-proxy if bypassing HTTP proxy for Apple CDN)
+python3 tools/assemble-local.py --fetch-apple --no-proxy \
+  --user myuser --password '<your-password>' \
+  --images-dir /path/to/TB378_ZUXOS_2.0.10.252_Tool/image
 
-# 3. Full build / incremental kernel+project update
-python3 tools/assemble-local.py --images-dir /path/to/TB378_ZUXOS_2.0.10.252_Tool/image
-python3 tools/assemble-local.py --skip-fw --skip-disk --kernel /path/to/kernel.macho
+# 3. Incremental update (reuses disk.img & firmware)
+python3 tools/assemble-local.py --skip-fw --skip-disk
 ```
 
 ## CI Workflows
 
-- [`.github/workflows/release.yml`](.github/workflows/release.yml) — Unified CI & release pipeline:
-  - Always validates Python syntax, runs `build-kernel-ci.py --self-test`, compiles `shim/zhiyu-xnu-shim.bin`, and runs `shim` + `drivers` host unit tests.
-  - On `v*` tags (or manual `build_kernel=true`), invokes `build-kernel.yml` to cross-compile `kernel.macho` from [`PickaxeHit/xnu-zhiyu`](https://github.com/PickaxeHit/xnu-zhiyu) on Linux (`ubuntu-latest` default, `iPhoneOS.sdk` extracted once into private Actions cache).
-  - Packages `zhiyu-macos-<tag>.tar.zst` + `sha256sums.txt` and publishes the GitHub Release (tags or `publish_release=true`).
+- [`.github/workflows/release.yml`](.github/workflows/release.yml) — Unified zero-local-compile CI & release pipeline:
+  - Extracts `MacOSX.sdk` (`macos-15-intel`) and `iPhoneOS.sdk` (`build-kernel.yml`) **once** into private Actions cache; all heavy builds run on `ubuntu-latest` (zero Docker).
+  - Builds `zhiyu-xnu-shim.bin`, APFS host tools + `apfs-6.14.0-29-generic.ko`, `kernel.macho` (`PickaxeHit/xnu-zhiyu`), minimal userland, `TurnipMetal.bundle`, and all 22 kexts (portable relative paths).
+  - Packages everything into a single `zhiyu-macos-<tag>.tar.zst` + `sha256sums.txt` (zero Apple binaries included).
 - [`.github/workflows/build-kernel.yml`](.github/workflows/build-kernel.yml) — Reusable XNU kernel builder (see [docs/kernel-ci.md](docs/kernel-ci.md) for Secrets).

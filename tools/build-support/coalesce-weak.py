@@ -55,7 +55,8 @@ def main():
     parser.add_argument('out', type=Path)
     parser.add_argument('--report', action='store_true')
     args = parser.parse_args()
-    paths = [Path(p) for p in json.loads(args.objects.read_text())]
+    base_dir = args.objects.resolve().parent
+    paths = [Path(p) if Path(p).is_absolute() else (base_dir / p).resolve() for p in json.loads(args.objects.read_text())]
     datas = [bytearray(p.read_bytes()) for p in paths]
     definitions = {}   # name -> [(object index, nlist offset, weak)]
     for index, data in enumerate(datas):
@@ -89,7 +90,7 @@ def main():
         if target.resolve() == path.resolve():
             raise SystemExit(f'coalesce-weak: {path} would be overwritten in place')
         target.write_bytes(data)
-        written.append(str(target.resolve()))
+        written.append(target.name)
     if len(set(written)) != len(written):
         raise SystemExit('coalesce-weak: two objects share a file name')
     (args.out / 'objects.json').write_text(json.dumps(written, indent=1) + '\n')

@@ -11,21 +11,26 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      build_all:
+        description: "Run full unified pipeline (MacOSX.sdk extract + XNU + 22 kexts + userland + TurnipMetal + apfs.ko)"
+        required: false
+        type: boolean
+        default: true
       build_kernel:
-        description: "Also build open-source XNU kernel.macho (uses build-kernel.yml)"
+        description: "Build open-source XNU kernel.macho (uses build-kernel.yml)"
         required: false
         type: boolean
-        default: false
+        default: true
       build_apfs_ko:
-        description: "Also build pinned apfs-6.14.0-29-generic.ko from linux-apfs-rw + Ubuntu headers"
+        description: "Build pinned apfs-6.14.0-29-generic.ko from linux-apfs-rw + Ubuntu headers"
         required: false
         type: boolean
-        default: false
+        default: true
       build_userland:
-        description: "Also build userland + TurnipMetal.bundle (requires secret MACOS_SDK_URL)"
+        description: "Build 22 kexts + minimal userland + TurnipMetal.bundle (extracts MacOSX.sdk once into private cache)"
         required: false
         type: boolean
-        default: false
+        default: true
       kernel_runner:
         description: "Runner for kernel build"
         required: false
@@ -60,6 +65,10 @@ concurrency:
   group: zhiyu-macos-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  MACOS_SDK_CACHE_KEY: zhiyu-macos-sdk-v1-zstd
+  MACOS_SDK_CACHE_PATH: .macos-sdk-cache
+
 jobs:
   validate-and-build-shim:
     name: Validate scripts, tests & build bare-metal shim
@@ -86,13 +95,11 @@ jobs:
           fi
           python3 -m compileall -q tools image boot/adt
           python3 tools/build-kernel-ci.py --self-test
-          python3 tools/assemble-local.py --help >/dev/null
-          python3 tools/extract-zuxos-fw.py --help >/dev/null
-          python3 tools/build-zhiyu.py --help >/dev/null
-          python3 tools/build-rootfs.py --help >/dev/null
-          python3 tools/build-userland.py --help >/dev/null
-          python3 tools/build-apple-toolchain.py --help >/dev/null
-          python3 tools/build-host-tools.py --help >/dev/null
+          for s in assemble-local.py extract-zuxos-fw.py fetch-inputs.py fetch-apfs-guest.py \
+                   build-zhiyu.py build-rootfs.py build-userland.py build-turnip-metal.py \
+                   build-apple-toolchain.py build-host-tools.py; do
+            python3 "tools/${s}" --help >/dev/null
+          done
 
       - name: Build bare-metal zhiyu-xnu-shim & run unit tests
         run: |
@@ -130,39 +137,16 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             gcc make patch git python3 curl dpkg-dev libz-dev
 
-      - name: Optionally fetch pinned Ubuntu 6.14.0-29-generic kernel headers
-        if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || inputs.build_apfs_ko }}
+      - name: Fetch pinned Ubuntu 6.14.0-29-generic kernel headers
+        if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && (inputs.build_all || inputs.build_apfs_ko)) }}
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import hashlib, pathlib, subprocess, tomllib, urllib.request
-          lock = tomllib.loads(pathlib.Path("pins/image-tools.lock.toml").read_text())["guest"]
-          dest = pathlib.Path("out/guest-root")
-          debs = pathlib.Path("out/guest-debs")
-          dest.mkdir(parents=True, exist_ok=True)
-          debs.mkdir(parents=True, exist_ok=True)
-          for item in lock["debs"]:
-              if "headers" not in item["filename"]:
-                  continue
-              out = debs / item["filename"]
-              for url in (item["url"], item.get("mirror", "")):
-                  if not url:
-                      continue
-                  try:
-                      urllib.request.urlretrieve(url, out)
-                      break
-                  except Exception as exc:
-                      print(f"warn: {url} failed: {exc}")
-              digest = hashlib.sha256(out.read_bytes()).hexdigest()
-              if digest != item["sha256"]:
-                  raise SystemExit(f"{out}: sha256 {digest} != {item['sha256']}")
-              subprocess.run(["dpkg-deb", "-x", str(out), str(dest)], check=True)
-          PY
+          python3 tools/fetch-apfs-guest.py --headers-only --dest out/guest
 
       - name: Build macho-inventory, mkapfs, apfsck (and apfs.ko if headers fetched)
         run: |
           set -euo pipefail
-          python3 tools/build-host-tools.py --out out/host-tools --guest-root out/guest-root
+          python3 tools/build-host-tools.py --out out/host-tools --guest-root out/guest/root
           ls -lh out/host-tools/
 
       - name: Upload host-tools artifact
@@ -174,9 +158,100 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  check-macos-sdk-cache:
+    name: Check private MacOSX.sdk cache
+    if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && (inputs.build_all || inputs.build_userland)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      has_sdk_url: ${{ steps.check_inputs.outputs.has_sdk_url }}
+      need_extract: ${{ steps.decide.outputs.need_extract }}
+
+    steps:
+      - name: Check MACOS_SDK_URL availability
+        id: check_inputs
+        env:
+          EFFECTIVE_SDK: ${{ secrets.MACOS_SDK_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${EFFECTIVE_SDK}" ]]; then
+            echo "has_sdk_url=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_sdk_url=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Lookup private MacOSX.sdk Actions cache
+        id: sdk_cache
+        if: steps.check_inputs.outputs.has_sdk_url != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .macos-sdk-cache
+          key: zhiyu-macos-sdk-v1-zstd
+          lookup-only: true
+
+      - name: Decide whether macOS SDK extraction is needed
+        id: decide
+        env:
+          HAS_SDK_URL: ${{ steps.check_inputs.outputs.has_sdk_url }}
+          CACHE_HIT: ${{ steps.sdk_cache.outputs.cache-hit || 'false' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${HAS_SDK_URL}" != "true" && "${CACHE_HIT}" != "true" ]]; then
+            echo "need_extract=true" >> "$GITHUB_OUTPUT"
+            echo "Decision: need_extract=true (cache miss and no MACOS_SDK_URL)."
+          else
+            echo "need_extract=false" >> "$GITHUB_OUTPUT"
+            echo "Decision: need_extract=false (has_sdk_url=${HAS_SDK_URL}, cache_hit=${CACHE_HIT})."
+          fi
+
+  extract-macos-sdk:
+    name: Extract MacOSX.sdk to private cache (macos-15-intel)
+    needs: check-macos-sdk-cache
+    if: ${{ needs.check-macos-sdk-cache.outputs.need_extract == 'true' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+
+    steps:
+      - name: Pack MacOSX.sdk into .macos-sdk-cache
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_ENV_HINTS: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v zstd >/dev/null 2>&1; then
+            brew install --force-bottle zstd
+          fi
+          SDK_PATH="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)"
+          SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || true)"
+          if [[ -z "${SDK_PATH}" || ! -f "${SDK_PATH}/SDKSettings.json" ]]; then
+            echo "::error::Preinstalled MacOSX.sdk is missing on macos-15-intel."
+            exit 1
+          fi
+          SDK_REAL="$(cd "${SDK_PATH}" && pwd -P)"
+          echo "Packing MacOSX.sdk ${SDK_VER} from ${SDK_REAL}"
+          rm -rf .macos-sdk-cache
+          mkdir -p .macos-sdk-cache
+          COPYFILE_DISABLE=1 tar -C "$(dirname "${SDK_REAL}")" -cf - "$(basename "${SDK_REAL}")" | zstd -T0 -3 -o .macos-sdk-cache/MacOSX.sdk.tar.zst
+          ls -lh .macos-sdk-cache/MacOSX.sdk.tar.zst
+
+      - name: Save MacOSX.sdk to private Actions cache
+        uses: actions/cache/save@v4
+        with:
+          path: .macos-sdk-cache
+          key: zhiyu-macos-sdk-v1-zstd
+
+      - name: Clean temporary SDK archive
+        if: always()
+        shell: bash
+        run: rm -rf .macos-sdk-cache
+
   kernel:
     name: Build XNU kernel.macho
-    if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.build_kernel) }}
+    if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && (inputs.build_all || inputs.build_kernel)) }}
     uses: ./.github/workflows/build-kernel.yml
     with:
       runner: ${{ inputs.kernel_runner || 'ubuntu-latest' }}
@@ -184,27 +259,75 @@ jobs:
       xnu_ref: ${{ inputs.xnu_ref || 'zhiyu-12377.121.6' }}
     secrets: inherit
 
-  build-userland:
-    name: Build minimal userland natively (optional, NO Docker, requires MACOS_SDK_URL)
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_userland }}
+  build-kexts-and-userland:
+    name: Build 22 kexts, userland & TurnipMetal.bundle (ubuntu-latest, NO Docker)
+    needs: [check-macos-sdk-cache, extract-macos-sdk, kernel]
+    if: >-
+      ${{
+        always() && !cancelled() &&
+        ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+         (github.event_name == 'workflow_dispatch' && (inputs.build_all || inputs.build_userland))) &&
+        needs.check-macos-sdk-cache.result == 'success' &&
+        (needs.extract-macos-sdk.result == 'success' || needs.extract-macos-sdk.result == 'skipped') &&
+        needs.kernel.result == 'success'
+      }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     env:
       MACOS_SDK_URL: ${{ secrets.MACOS_SDK_URL }}
       APPLE_TOOLCHAIN: ${{ github.workspace }}/out/apple-toolchain
+      XNU_REF: ${{ inputs.xnu_ref || 'zhiyu-12377.121.6' }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install native toolchain dependencies
+      - name: Install native Linux cross-build dependencies (LLVM 21, Mesa, lzfse)
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            clang-21 lld-21 llvm-21 llvm-21-dev cmake ninja-build autoconf automake libtool \
-            pkg-config libbsd-dev libssl-dev uuid-dev zlib1g-dev libblocksruntime-dev \
-            python3 curl zstd git
+            ca-certificates curl gnupg lsb-release git cmake ninja-build meson ccache \
+            autoconf automake libtool pkg-config libbsd-dev libssl-dev uuid-dev zlib1g-dev \
+            libblocksruntime-dev liblzfse1 libedit-dev libxml2-dev \
+            python3 python3-cryptography python3-mako python3-yaml python3-pyelftools zstd xz-utils
+          if ! apt-cache show clang-21 >/dev/null 2>&1; then
+            CODENAME="$(lsb_release -cs)"
+            curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/apt.llvm.org.gpg
+            echo "deb http://apt.llvm.org/${CODENAME}/ llvm-toolchain-${CODENAME}-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list
+            sudo apt-get update -qq
+          fi
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            clang-21 lld-21 llvm-21 llvm-21-dev
+          echo "/usr/lib/llvm-21/bin" >> "$GITHUB_PATH"
+          echo "LLVM_BIN=/usr/lib/llvm-21/bin" >> "$GITHUB_ENV"
+          echo "TMPDIR=${RUNNER_TEMP}/zhiyu-tmp" >> "$GITHUB_ENV"
+          mkdir -p "${RUNNER_TEMP}/zhiyu-tmp"
+          /usr/lib/llvm-21/bin/clang --version
+
+      - name: Restore cached MacOSX.sdk
+        if: needs.check-macos-sdk-cache.outputs.has_sdk_url != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .macos-sdk-cache
+          key: zhiyu-macos-sdk-v1-zstd
+          fail-on-cache-miss: true
+
+      - name: Unpack MacOSX.sdk (from cache or MACOS_SDK_URL)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf .sources/macos-sdk
+          mkdir -p .sources/macos-sdk
+          if [[ "${{ needs.check-macos-sdk-cache.outputs.has_sdk_url }}" == "true" ]]; then
+            curl -fsSL "${MACOS_SDK_URL}" -o "${RUNNER_TEMP}/macos-sdk.tar.zst"
+            ARC="${RUNNER_TEMP}/macos-sdk.tar.zst"
+          else
+            ARC=".macos-sdk-cache/MacOSX.sdk.tar.zst"
+          fi
+          tar --use-compress-program=zstd -xf "${ARC}" -C .sources/macos-sdk --strip-components=1
+          rm -f "${RUNNER_TEMP}/macos-sdk.tar.zst"
+          ls -la .sources/macos-sdk/SDKSettings.json
 
       - name: Cache native Apple cross-toolchain (libtapi + libdispatch + cctools-port + rcodesign)
         id: tc_cache
@@ -217,42 +340,103 @@ jobs:
         if: steps.tc_cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          python3 tools/build-apple-toolchain.py --prefix "${APPLE_TOOLCHAIN}"
+          CC=/usr/lib/llvm-21/bin/clang CXX=/usr/lib/llvm-21/bin/clang++ \
+            python3 tools/build-apple-toolchain.py --prefix "${APPLE_TOOLCHAIN}"
 
-      - name: Fetch private macOS SDK
+      - name: Cache TurnipMetal Mesa store & LLVM 21.1.8 sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/metal-build/build/metal-backend/store
+            out/metal-build/build/metal-compiler/llvm
+            out/metal-build/ccache
+          key: zhiyu-metal-deps-v1-${{ hashFiles('pins/mesa.lock.toml', 'pins/metal-compiler.lock.toml') }}
+          restore-keys: |
+            zhiyu-metal-deps-v1-
+
+      - name: Download CI kernel.macho from kernel job
+        uses: actions/download-artifact@v4
+        with:
+          name: zhiyu-kernel-${{ inputs.version || '26C62' }}
+          path: out/ci-kernel-26C62
+
+      - name: Fetch ephemeral public Apple kernelcache base (deleted before upload)
         run: |
           set -euo pipefail
-          if [[ -z "${MACOS_SDK_URL}" ]]; then
-            echo "::error::Configure secret MACOS_SDK_URL to build userland binaries in CI."
-            exit 1
-          fi
-          mkdir -p .sources/macos-sdk
-          curl -fsSL "${MACOS_SDK_URL}" -o /tmp/macos-sdk.tar.zst
-          tar --use-compress-program=zstd -xf /tmp/macos-sdk.tar.zst -C .sources/macos-sdk --strip-components=1
-          rm -f /tmp/macos-sdk.tar.zst
+          python3 tools/fetch-inputs.py fetch --only kernelcache.release.mac17j \
+            --lock pins/apple.lock.toml --cache "${RUNNER_TEMP}/apple-kc"
+          PIN="$(python3 -c 'import tomllib; print(tomllib.loads(open("pins/kernel-build.lock.toml").read())["desktop_collection"]["sha256"])')"
+          python3 tools/build-support/decompress-kernelcache.py \
+            "${RUNNER_TEMP}/apple-kc/26C62/kernelcache.release.mac17j" \
+            "${RUNNER_TEMP}/desktop_collection_26C62.bin" --sha256 "${PIN}"
+
+      - name: Fetch XNU private headers (PickaxeHit/xnu-zhiyu, deleted before upload)
+        run: |
+          set -euo pipefail
+          git clone --depth=1 --branch "${XNU_REF}" https://github.com/PickaxeHit/xnu-zhiyu.git "${RUNNER_TEMP}/xnu-src"
 
       - name: Cross-compile minimal userland (VideoService, zhiyu-thermald, Wi-Fi services)
         run: |
           set -euo pipefail
           python3 tools/build-userland.py --sdk .sources/macos-sdk --toolchain "${APPLE_TOOLCHAIN}"
 
-      - name: Clean temporary macOS SDK
+      - name: Cross-compile TurnipMetal.bundle (driver + Adreno compiler plug-in)
+        run: |
+          set -euo pipefail
+          python3 tools/build-turnip-metal.py --jobs "$(nproc)"
+          ls -la out/metal-build/build/graphics/TurnipMetal.bundle/Contents/MacOS/TurnipMetal
+
+      - name: Cross-compile all 22 kexts (portable relative paths)
+        run: |
+          set -euo pipefail
+          XNU_SRC="${RUNNER_TEMP}/xnu-src" \
+            python3 tools/build-zhiyu.py \
+              --compile-only \
+              --kernel out/ci-kernel-26C62/kernel.macho \
+              --base-kc "${RUNNER_TEMP}/desktop_collection_26C62.bin"
+          ls -lh out/kext-build/kexts/*.json
+
+      - name: Clean ephemeral Apple SDK, kernelcache & XNU source
         if: always()
-        run: rm -rf .sources/macos-sdk
+        run: |
+          rm -rf .sources/macos-sdk .macos-sdk-cache "${RUNNER_TEMP}/apple-kc" "${RUNNER_TEMP}/desktop_collection_26C62.bin" "${RUNNER_TEMP}/xnu-src"
 
       - name: Upload userland artifact
         uses: actions/upload-artifact@v4
         with:
           name: zhiyu-userland
-          path: |
-            out/userland-build/install/**
+          path: out/userland-build/install/**
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload TurnipMetal.bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyu-turnip-metal
+          path: out/metal-build/build/graphics/TurnipMetal.bundle/**
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload compiled kexts artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyu-kexts
+          path: out/kext-build/kexts/**
           if-no-files-found: error
           retention-days: 30
 
   package-and-release:
-    name: Package single-repo release bundle
-    needs: [validate-and-build-shim, build-host-tools, kernel, build-userland]
-    if: ${{ !cancelled() && needs.validate-and-build-shim.result == 'success' && needs.build-host-tools.result == 'success' && (needs.kernel.result == 'success' || needs.kernel.result == 'skipped') && (needs.build-userland.result == 'success' || needs.build-userland.result == 'skipped') && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || github.event_name == 'workflow_dispatch') }}
+    name: Package single-repo release bundle (zero-compile local assembly)
+    needs: [validate-and-build-shim, build-host-tools, kernel, build-kexts-and-userland]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.validate-and-build-shim.result == 'success' &&
+        needs.build-host-tools.result == 'success' &&
+        (needs.kernel.result == 'success' || needs.kernel.result == 'skipped') &&
+        (needs.build-kexts-and-userland.result == 'success' || needs.build-kexts-and-userland.result == 'skipped') &&
+        ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || github.event_name == 'workflow_dispatch')
+      }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -268,7 +452,7 @@ jobs:
             sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends zstd
           fi
 
-      - name: Download shim & host-tools artifacts
+      - name: Download shim artifact
         uses: actions/download-artifact@v4
         with:
           name: zhiyu-shim
@@ -285,20 +469,31 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: zhiyu-kernel-${{ inputs.version || '26C62' }}
-          path: dist/kernel
+          path: dist/out/ci-kernel-26C62
 
       - name: Download userland artifact (when built)
-        if: needs.build-userland.result == 'success'
+        if: needs.build-kexts-and-userland.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: zhiyu-userland
           path: dist/out/userland-build/install
 
-      - name: Assemble open-source release bundle
+      - name: Download TurnipMetal.bundle artifact (when built)
+        if: needs.build-kexts-and-userland.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: zhiyu-turnip-metal
+          path: dist/out/metal-build/build/graphics/TurnipMetal.bundle
+
+      - name: Download kexts artifact (when built)
+        if: needs.build-kexts-and-userland.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: zhiyu-kexts
+          path: dist/out/kext-build/kexts
+
+      - name: Assemble single-repo zero-compile release bundle
         id: bundle
-        env:
-          HAS_KERNEL: ${{ needs.kernel.result == 'success' }}
-          HAS_USERLAND: ${{ needs.build-userland.result == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -314,19 +509,8 @@ jobs:
           mkdir -p "${STAGE}"
 
           cp -a VERSION README.md boards boot docs drivers image kernel patches pins shim third_party tools "${STAGE}/"
-          mkdir -p "${STAGE}/out/host-tools"
-          cp -a dist/out/zhiyu-xnu-shim.bin "${STAGE}/out/"
-          cp -a dist/out/host-tools/* "${STAGE}/out/host-tools/"
-
-          if [[ "${HAS_KERNEL}" == "true" && -f dist/kernel/kernel.macho ]]; then
-            mkdir -p "${STAGE}/prebuilt/kernel"
-            cp -a dist/kernel/kernel.macho dist/kernel/kernel.macho.sha256 dist/kernel/kernel-manifest.json "${STAGE}/prebuilt/kernel/"
-          fi
-
-          if [[ "${HAS_USERLAND}" == "true" && -d dist/out/userland-build/install ]]; then
-            mkdir -p "${STAGE}/out/userland-build"
-            cp -a dist/out/userland-build/install "${STAGE}/out/userland-build/"
-          fi
+          mkdir -p "${STAGE}/out"
+          cp -a dist/out/* "${STAGE}/out/"
 
           find "${STAGE}" \( -name '__pycache__' -o -name '*.pyc' -o -name '.DS_Store' \) -exec rm -rf {} +
 
@@ -335,7 +519,6 @@ jobs:
           tar --sort=name --mtime='UTC 1970-01-01' -C stage -cf - "zhiyu-macos-${LABEL}" | zstd -19 -T0 -o "${TARBALL}"
           (cd release && sha256sum "zhiyu-macos-${LABEL}.tar.zst" > sha256sums.txt)
           ls -lh release/
-
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Upload release bundle artifact

@@ -22,9 +22,10 @@ import tomllib
 REPO = Path(__file__).resolve().parents[2]
 PIN = tomllib.loads((REPO / 'pins/mesa.lock.toml').read_text())['source']
 METAL = REPO / 'userland/metal'
-ROOT = Path('/build/metal-backend')
-LLVM = Path('/usr/lib/llvm-21/bin')
-LINKER = '/opt/apple-toolchain/bin/aarch64-apple-darwin-ld'
+ROOT = Path(os.environ.get('METAL_BUILD_ROOT', '/build')) / 'metal-backend'
+LLVM = Path(os.environ.get('LLVM_BIN', '/usr/lib/llvm-21/bin'))
+LINKER = os.environ.get('APPLE_LD', '/opt/apple-toolchain/bin/aarch64-apple-darwin-ld')
+CCACHE = shutil.which('ccache')
 OPTIONS = ('gallium-drivers= vulkan-drivers=freedreno platforms= glx=disabled egl=disabled gbm=disabled opengl=false gles1=disabled '
            'gles2=disabled llvm=disabled shared-glapi=disabled xmlconfig=disabled shader-cache=disabled tools= build-tests=false '
            'video-codecs= vulkan-layers= libunwind=disabled lmsensors=disabled valgrind=disabled expat=disabled zstd=disabled '
@@ -178,8 +179,9 @@ class Build:
 def darwin_cross(output, sdk):
     flags = ['-target', 'arm64e-apple-macos14.0', '-isysroot', str(sdk), '-fstack-protector-strong']
     cross = output / 'darwin.cross'
+    wrap = (lambda tool: f"['{CCACHE}', '{LLVM / tool}']") if CCACHE else (lambda tool: f"'{LLVM / tool}'")
     cross.write_text('[binaries]\n' +
-                     ''.join(f"{key} = ['/usr/bin/ccache', '{LLVM / tool}']\n" for key, tool in
+                     ''.join(f"{key} = {wrap(tool)}\n" for key, tool in
                              [('c', 'clang'), ('cpp', 'clang++'), ('objc', 'clang')]) +
                      f"ar = '{LLVM / 'llvm-ar'}'\npkg-config = '/usr/bin/false'\n"
                      "[host_machine]\nsystem = 'darwin'\ncpu_family = 'aarch64'\ncpu = 'arm64'\nendian = 'little'\n"
@@ -224,9 +226,9 @@ def build(tree, output, sdk=None, host_includes=None, jobs='6', driver_options=(
 
 
 def main():
-    """In the build container, on the tree that tools/build prepared."""
-    # Without them Meson takes sccache for this machine's compilers, whose cache no other build shares.
-    os.environ.update({name + machine: 'ccache ' + tool for name, tool in (('CC', 'cc'), ('CXX', 'c++')) for machine in ('', '_FOR_BUILD')})
+    """Build Turnip static libraries for driver and compiler from ROOT/mesa."""
+    if CCACHE:
+        os.environ.update({name + machine: f'{CCACHE} {tool}' for name, tool in (('CC', 'cc'), ('CXX', 'c++')) for machine in ('', '_FOR_BUILD')})
     build(ROOT / 'mesa', ROOT, sdk=Path(os.environ['MACOS_SDK']), jobs=os.environ.get('JOBS', '6'))
 
 

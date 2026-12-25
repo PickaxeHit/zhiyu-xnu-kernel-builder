@@ -192,6 +192,11 @@ XNU_SRC = Path(os.environ.get("XNU_SRC", ROOT / ".sources/xnu"))
 
 def stage_xnu_priv_headers() -> Path:
     """Stage only missing private headers from the open-source XNU tree (never shadowing SDK headers)."""
+    if not (XNU_SRC / "libkern/libkern/crypto/sha2.h").is_file():
+        raise FileNotFoundError(
+            f"Missing XNU private headers under XNU_SRC={XNU_SRC}; "
+            "clone PickaxeHit/xnu-zhiyu there or use CI-built kexts with --skip-compile."
+        )
     inc = GEN_SRC / "xnu-priv-inc"
     mapping = {
         "libkern/crypto/sha2.h": "libkern/libkern/crypto/sha2.h",
@@ -1214,7 +1219,7 @@ def build_sm8750_gpu() -> Path:
         check=True,
     )
     spec = json.loads((gpu / "Sm8750Gpu.json").read_text())
-    spec["objects"] = str(coalesced_dir / "objects.json")
+    spec["objects"] = os.path.relpath((coalesced_dir / "objects.json").resolve(), KEXT_OUT.resolve())
     spec_path = KEXT_OUT / "Sm8750Gpu.json"
     spec_path.write_text(json.dumps(spec, indent=2) + "\n")
     print(f"[kext] Built Sm8750Gpu (v0.16.0 TurnipMetal): {len(sources) + 1} object(s) -> {spec_path}")
@@ -2979,14 +2984,9 @@ def build_zhiyu_sensor_pack(out_pack: Path) -> None:
     if out_pack.is_file() and out_pack.read_bytes()[:8] == b"SSCPACK1":
         print(f"[sensors] Reusing existing SSCPACK1 ({out_pack.stat().st_size} bytes) -> {out_pack}")
         return
-    import struct
-    from pathlib import PurePosixPath
-
-    fw_sensors = Path("/nosnap/zhiyu-linux-project/linux-zhiyu/.sources/firmware/sensors")
-    if not fw_sensors.is_dir():
-        raise FileNotFoundError(
-            f"Missing {out_pack}; run tools/extract-zuxos-fw.py --images-dir <9008_image_dir> first"
-        )
+    raise FileNotFoundError(
+        f"Missing {out_pack}; run tools/extract-zuxos-fw.py --images-dir <9008_image_dir> first"
+    )
     files: dict[str, bytes] = {
         "/vendor/etc/sensors/sns_reg_config": (fw_sensors / "sns_reg.conf").read_bytes(),
     }
@@ -3219,8 +3219,10 @@ def link_collection(base_kc: Path, out_kc: Path, native_overrides: dict[str, Pat
         if s["bundle"] not in copyrights:
             copyrights[s["bundle"]] = {"copyright": s.get("copyright", "Copyright © 2026 Lenovo TB378FC macOS Port Contributors")}
 
-    def resolve_obj(p_str: str) -> Path:
+    def resolve_obj(p_str: str, base_dir: Path) -> Path:
         p = Path(p_str)
+        if not p.is_absolute():
+            p = (base_dir / p).resolve()
         if not p.is_file():
             raise FileNotFoundError(f"Missing compiled kext object: {p}")
         return p
@@ -3248,9 +3250,9 @@ def link_collection(base_kc: Path, out_kc: Path, native_overrides: dict[str, Pat
             spec["copyright"] = copyrights[spec["bundle"]]["copyright"]
             spec["version"] = "0.2.0-zhiyu"
             if "objects" in spec:
-                obj_list_path = resolve_obj(spec["objects"])
+                obj_list_path = resolve_obj(spec["objects"], path.parent)
                 raw_objs = json.loads(obj_list_path.read_text())
-                resolved_objs = [str(resolve_obj(p)) for p in raw_objs]
+                resolved_objs = [str(resolve_obj(p, obj_list_path.parent)) for p in raw_objs]
                 listing = staging / f"{spec['name']}.objects.json"
                 listing.write_text(json.dumps(resolved_objs))
                 spec["objects"] = str(listing)
@@ -3380,6 +3382,12 @@ def load_or_create_identity(path: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-compile", action="store_true")
+    parser.add_argument("--compile-only", action="store_true",
+                        help="CI mode: compile all kexts into out/kext-build/kexts/ with portable paths and exit")
+    parser.add_argument("--prebuilt-shim", action="store_true",
+                        help="Reuse existing out/zhiyu-xnu-shim.bin without invoking make/clang")
+    parser.add_argument("--base-kc", type=Path, default=OUT / "desktop_collection_26C62.bin",
+                        help="Path to decompressed Apple 26C62 kernelcache")
     parser.add_argument("--rootfs", type=Path, default=OUT / "rootfs")
     parser.add_argument("--identity", type=Path, default=None,
                         help="Optional persistent identity JSON override (default: universal shim derivation from SMEM socinfo)")
@@ -3403,32 +3411,37 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    tmp_dir = OUT / "tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("TMPDIR", str(tmp_dir))
+
     ident = load_or_create_identity(args.identity) if args.identity else None
     ecid = args.unique_chip_id or (ident["ecid"] if ident else "0011223344556677")
 
     board_path = ROOT / "boards/zhiyu/board.toml"
     board = tomllib.loads(board_path.read_text())
-    base_kc = OUT / "desktop_collection_26C62.bin"
+    base_kc = args.base_kc.expanduser().resolve()
 
-    build_zhiyu_sensor_pack(ROOT / ".sources/vendor-fw-zhiyu/sensors/sm8750-sensors.pack")
-    addon = OUT / "zhiyu-fw.addon"
-    subprocess.run([sys.executable, str(ROOT / "tools/make-fw-addon.py"), "-o", str(addon)], check=True)
+    if not args.compile_only:
+        build_zhiyu_sensor_pack(ROOT / ".sources/vendor-fw-zhiyu/sensors/sm8750-sensors.pack")
+        addon = OUT / "zhiyu-fw.addon"
+        subprocess.run([sys.executable, str(ROOT / "tools/make-fw-addon.py"), "-o", str(addon)], check=True)
 
-    layout = json.loads((args.rootfs / "disk.json").read_text())
-    system_uuid = next(v for v in layout["main"]["volumes"] if v["role"] == 1)["uuid"]
-    adt = OUT / "zhiyu.adt"
-    adt_cmd = [
-        sys.executable, str(ROOT / "tools/make-zhiyu-adt.py"),
-        str(adt),
-        "--unique-chip-id", ecid,
-        "--root-volume-uuid", system_uuid,
-        "--persistent-data", "--data", "--trust", "--addon",
-    ]
-    if ident:
-        adt_cmd += ["--serial", ident["serial"], "--mlb", ident["mlb"], "--wifi-mac", ident["wifi_mac"]]
-        if ident.get("bt_mac"):
-            adt_cmd += ["--bt-mac", ident["bt_mac"]]
-    subprocess.run(adt_cmd, check=True)
+        layout = json.loads((args.rootfs / "disk.json").read_text())
+        system_uuid = next(v for v in layout["main"]["volumes"] if v["role"] == 1)["uuid"]
+        adt = OUT / "zhiyu.adt"
+        adt_cmd = [
+            sys.executable, str(ROOT / "tools/make-zhiyu-adt.py"),
+            str(adt),
+            "--unique-chip-id", ecid,
+            "--root-volume-uuid", system_uuid,
+            "--persistent-data", "--data", "--trust", "--addon",
+        ]
+        if ident:
+            adt_cmd += ["--serial", ident["serial"], "--mlb", ident["mlb"], "--wifi-mac", ident["wifi_mac"]]
+            if ident.get("bt_mac"):
+                adt_cmd += ["--bt-mac", ident["bt_mac"]]
+        subprocess.run(adt_cmd, check=True)
 
     wifi_inc = GEN_SRC / "wifi"
     wifi_inc.mkdir(parents=True, exist_ok=True)
@@ -3469,6 +3482,10 @@ def main() -> None:
             "ZhiyuAudioOutput": audio_out_spec,
         }
 
+    if args.compile_only:
+        print(f"ALL {len(native_overrides)} KEXTS COMPILED -> {KEXT_OUT}")
+        return
+
     kc = OUT / "zhiyu-kc.bin"
     link_collection(base_kc, kc, native_overrides, kernel_path=args.kernel)
 
@@ -3478,7 +3495,11 @@ def main() -> None:
         + (args.rootfs / "scratch-project.img").read_bytes()
     )
 
-    subprocess.run(["make", "-C", str(ROOT / "shim"), "all", "test"], check=True)
+    shim_bin = OUT / "zhiyu-xnu-shim.bin"
+    if args.prebuilt_shim and shim_bin.is_file():
+        print(f"Using prebuilt shim: {shim_bin}")
+    else:
+        subprocess.run(["make", "-C", str(ROOT / "shim"), "all", "test"], check=True)
 
     cmdline_v2 = " ".join(board["boot"]["m3_kernel_args"])
     if args.extra_cmdline.strip():

@@ -131,6 +131,9 @@ def main() -> None:
 
     out_dir = args.out.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    tmp_dir = ROOT / "out/tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("TMPDIR", str(tmp_dir))
     lock = tomllib.loads(LOCK.read_text())
     release = lock["guest"]["release"]
     build_macho_inventory(out_dir)

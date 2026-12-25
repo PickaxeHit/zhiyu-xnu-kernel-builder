@@ -82,6 +82,9 @@ def main() -> None:
     py_deps = prefix / "python-deps"
     for d in (bin_dir, doc_dir, py_deps, work):
         d.mkdir(parents=True, exist_ok=True)
+    tmp_dir = ROOT / "out/tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("TMPDIR", str(tmp_dir))
 
     # 1. rcodesign & openstep_parser (fast, pre-verified musl binary + pure-Python wheel)
     rc_tgz = work / "rcodesign.tar.gz"
