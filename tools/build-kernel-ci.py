@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Native macOS CI driver to build ONLY the open-source XNU kernel.macho for zhiyu (TB378FC / SM8750P).
+"""CI driver to build ONLY the open-source XNU kernel.macho for zhiyu (TB378FC / SM8750P).
 
-Targets macOS 27.3 (26C62 / mac17j) using native Apple tools on GitHub-hosted macos-15 (NO Docker).
-Adapts refs/onepluspad-2pro-macos/tools/build-support/kernel.py and kdk-headers.py for macOS host builds.
+Targets macOS 27.3 (26C62 / mac17j) from PickaxeHit/xnu-zhiyu (branch zhiyu-12377.121.6),
+supporting both native macOS runners (macos-15-intel, macos-14, macos-15) and Linux cross-compile
+runners (ubuntu-24.04-arm, ubuntu-latest) with no PATCHES_REPO_URL dependency.
 
 Outputs (in --output-dir, default out/ci-kernel):
   - kernel.macho
@@ -25,24 +26,27 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import tomllib
 import urllib.request
 import xml.etree.ElementTree as ElementTree
+import zipfile
 import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REF_ROOT = ROOT / "refs/onepluspad-2pro-macos"
 DEFAULT_BOARD_TOML = ROOT / "boards/zhiyu/board.toml"
+DEFAULT_PLATFORM_PATCHES_DIR = ROOT / "patches/platform"
 
 # Pinned upstream specifications aligned with 26C62 / mac17j.
 KERNEL_BASE_ADDR = 0xFFFFFFF007004000
 TARGET_BUILD = "26C62"
 TARGET_MEMBER = "kernelcache.release.mac17j"
 XNU_VERSION = "xnu-12377.121.6"
-XNU_URL = "https://github.com/apple-oss-distributions/xnu"
-XNU_COMMIT = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+XNU_URL = "https://github.com/PickaxeHit/xnu-zhiyu.git"
+XNU_REF = "zhiyu-12377.121.6"
 BUILDER_URL = "https://github.com/Droid-VM/macOS-DroidVM.git"
 BUILDER_COMMIT = "854aac22da246ae8ddacf253e19ad9b04c37d2dd"
 
@@ -404,6 +408,10 @@ def write_outputs(
     version: str,
     lock_source: str,
     sdk_info: dict | None = None,
+    host_mode: str = "macos",
+    xnu_url: str = XNU_URL,
+    xnu_ref: str = XNU_REF,
+    xnu_commit: str = "unknown",
 ) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     sha_hex = verify_result["sha256"]
@@ -416,11 +424,13 @@ def write_outputs(
         "target_build": TARGET_BUILD,
         "target_member": TARGET_MEMBER,
         "version": version,
+        "host_mode": host_mode,
         "git_commit": os.environ.get("GITHUB_SHA") or git_head_sha(ROOT),
         "xnu": {
             "version": XNU_VERSION,
-            "url": XNU_URL,
-            "commit": XNU_COMMIT,
+            "url": xnu_url,
+            "ref": xnu_ref,
+            "commit": xnu_commit,
             "arch": XNU_ARCH,
             "config": XNU_CONFIG,
             "deployment_flags": DEPLOYMENT_TARGET_FLAGS,
@@ -718,14 +728,405 @@ def build_pgo_stub_macos(archive: Path) -> None:
     run(ar, "rcs", archive, obj)
 
 
+def resolve_platform_patch(platform_patches_dir: Path, patches_dir: Path | None, filename: str) -> Path:
+    """Locate a vendored platform patch file (preferring --platform-patches-dir)."""
+    candidates = [platform_patches_dir / filename]
+    if patches_dir is not None:
+        candidates.append(patches_dir / "platform" / filename)
+        candidates.append(patches_dir / filename)
+    for path in candidates:
+        if path.is_file():
+            return path
+    raise FileNotFoundError(f"Missing platform patch {filename}; checked: {', '.join(str(p) for p in candidates)}")
+
+
+def apply_patch_idempotent(patch_file: Path, cwd: Path) -> bool:
+    """Apply patch with -E (remove emptied files) unless already applied. Returns True if newly applied."""
+    applied = subprocess.run(
+        ["patch", "-E", "--dry-run", "--reverse", "--force", "--batch", "--fuzz=0", "-p1", "-i", str(patch_file)],
+        cwd=cwd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if applied.returncode == 0:
+        return False
+    run("patch", "-E", "--batch", "--forward", "--fuzz=0", "-p1", "-i", patch_file, cwd=cwd)
+    return True
+
+
+def verify_xnu_tree_clean(xnu_tree: Path) -> None:
+    """Guard against BSD patch leaving empty/shadowing files under EXTERNAL_HEADERS (e.g. TrustCache/API.h)."""
+    ext_dir = xnu_tree / "EXTERNAL_HEADERS"
+    if not ext_dir.is_dir():
+        return
+    shadow = ext_dir / "TrustCache/API.h"
+    if shadow.exists():
+        raise RuntimeError(
+            f"Forbidden shadowing header present in XNU tree: {shadow} "
+            "(would shadow KDK TrustCache headers and break amfi.h)"
+        )
+    empty_files = [
+        str(p.relative_to(xnu_tree))
+        for p in sorted(ext_dir.rglob("*"))
+        if p.is_file() and p.stat().st_size == 0
+    ]
+    if empty_files:
+        raise RuntimeError(
+            f"Found 0-byte leftover file(s) under EXTERNAL_HEADERS/: {', '.join(empty_files[:10])}"
+        )
+
+
+def resolve_multiarch() -> str:
+    """Resolve Debian multiarch libdir name dynamically (aarch64-linux-gnu or x86_64-linux-gnu)."""
+    try:
+        res = subprocess.run(
+            ["dpkg-architecture", "-qDEB_HOST_MULTIARCH"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if res.stdout.strip():
+            return res.stdout.strip()
+    except (subprocess.SubprocessError, FileNotFoundError):
+        pass
+    machine = platform.machine().lower()
+    if machine in ("aarch64", "arm64"):
+        return "aarch64-linux-gnu"
+    if machine in ("x86_64", "amd64"):
+        return "x86_64-linux-gnu"
+    return f"{machine}-linux-gnu"
+
+
+def detect_linux_toolchain(apple_tc: Path) -> dict:
+    """Discover LLVM 21, host multiarch static libs, and open-source Apple cross-toolchain on Linux."""
+    if platform.system() != "Linux":
+        raise RuntimeError(f"Linux cross-compile mode requires Linux host; current OS: {platform.system()}")
+
+    def pick_llvm(name: str, alt: str | None = None) -> str:
+        for cand in (Path("/usr/lib/llvm-21/bin") / name,):
+            if cand.is_file() and os.access(cand, os.X_OK):
+                return str(cand)
+        for nm in ([alt] if alt else []) + [name]:
+            found = shutil.which(nm)
+            if found:
+                return found
+        return ""
+
+    clang = pick_llvm("clang", "clang-21")
+    clangxx = pick_llvm("clang++", "clang++-21")
+    llvm_ar = pick_llvm("llvm-ar", "llvm-ar-21")
+    dsymutil = pick_llvm("dsymutil", "dsymutil-21")
+    for label, path in (("clang-21", clang), ("clang++-21", clangxx), ("dsymutil", dsymutil)):
+        if not path:
+            raise RuntimeError(f"Missing required Linux LLVM 21 tool: {label}")
+
+    tc_bin = apple_tc / "bin"
+    required_tc = [
+        tc_bin / "mig",
+        tc_bin / "migcom",
+        *(tc_bin / f"aarch64-apple-darwin-{t}" for t in ("ld", "ar", "nm", "lipo", "libtool", "otool", "strip", "nmedit")),
+        apple_tc / "cctools-dev/lib/libmacho.a",
+        apple_tc / "cctools-dev/lib/libstuff.a",
+        apple_tc / "python-deps",
+    ]
+    missing = [str(p) for p in required_tc if not p.exists()]
+    if missing:
+        raise RuntimeError(f"Incomplete Apple cross-toolchain at {apple_tc}; missing: {', '.join(missing)}")
+
+    multiarch = resolve_multiarch()
+    lib_dir = Path("/usr/lib") / multiarch
+    libbsd = lib_dir / "libbsd.a"
+    libmd = lib_dir / "libmd.a"
+    if not libbsd.is_file() or not libmd.is_file():
+        raise RuntimeError(
+            f"Missing static host libs in {lib_dir} (install libbsd-dev and libmd-dev): "
+            f"libbsd.a={libbsd.is_file()}, libmd.a={libmd.is_file()}"
+        )
+
+    for host_tool in ("flex", "bison", "m4", "pax", "unifdef", "cmake", "ninja", "git", "patch", "7z"):
+        if not shutil.which(host_tool):
+            raise RuntimeError(f"Missing required host tool in PATH: {host_tool}")
+
+    return {
+        "mode": "linux",
+        "multiarch": multiarch,
+        "llvm_bin_dir": str(Path(clang).parent),
+        "clang": clang,
+        "clangxx": clangxx,
+        "llvm_ar": llvm_ar or str(tc_bin / "aarch64-apple-darwin-ar"),
+        "dsymutil": dsymutil,
+        "apple_tc": str(apple_tc),
+        "libbsd": str(libbsd),
+        "libmd": str(libmd),
+    }
+
+
+def _validate_ios_sdk_dir(sdk_path: Path) -> dict:
+    settings_path = sdk_path / "SDKSettings.json"
+    if not settings_path.is_file():
+        raise FileNotFoundError(f"Missing SDKSettings.json in iPhoneOS SDK: {sdk_path}")
+    settings = json.loads(settings_path.read_text())
+    sdk_ver = str(settings.get("Version", ""))
+    if not sdk_ver:
+        raise RuntimeError(f"SDKSettings.json missing Version in {sdk_path}")
+    major = int(sdk_ver.split(".", 1)[0])
+    if "iphoneos" not in settings.get("SupportedTargets", {}) or major < 17:
+        raise RuntimeError(
+            f"Incompatible iPhoneOS SDK {sdk_ver} at {sdk_path}; XNU {XNU_VERSION} requires iPhoneOS 17+"
+        )
+    for rel in ("usr/include/TargetConditionals.h", "usr/include/mach/mach_types.h", "usr/include/sys/cdefs.h"):
+        if not (sdk_path / rel).is_file():
+            raise RuntimeError(f"Incomplete iPhoneOS SDK at {sdk_path}: missing {rel}")
+    return {
+        "iphoneos_sdk_path": str(sdk_path),
+        "iphoneos_sdk_version": sdk_ver,
+        "sdk_settings_sha256": sha256_file(settings_path),
+    }
+
+
+def download_file(url: str, dest: Path, sha256_expected: str | None, auth_header: str | None, label: str) -> Path:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = dest.with_suffix(dest.suffix + ".part")
+    req = urllib.request.Request(url)
+    if auth_header:
+        if ":" not in auth_header:
+            raise ValueError(f"{label} auth header must be formatted as 'Header-Name: value'")
+        k, v = auth_header.split(":", 1)
+        req.add_header(k.strip(), v.strip())
+    print(f"[{label}] Downloading to temporary path {dest} ...", flush=True)
+    with urllib.request.urlopen(req, timeout=180) as resp, partial.open("wb") as out:
+        shutil.copyfileobj(resp, out, 1 << 20)
+    if sha256_expected:
+        got = sha256_file(partial)
+        if got.lower() != sha256_expected.lower():
+            partial.unlink(missing_ok=True)
+            raise ValueError(f"{label} SHA-256 mismatch: got {got}, expected {sha256_expected}")
+        print(f"[{label}] SHA-256 verified: {got}", flush=True)
+    partial.rename(dest)
+    return dest
+
+
+def extract_ios_sdk_archive(archive: Path, dest_root: Path) -> Path:
+    """Extract an iPhoneOS.sdk archive (.tar.gz/.tar.xz/.tar.zst/.zip) and locate SDKSettings.json."""
+    if dest_root.exists():
+        shutil.rmtree(dest_root)
+    dest_root.mkdir(parents=True, exist_ok=True)
+    lower = archive.name.lower()
+    if lower.endswith(".zip"):
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(dest_root)
+    elif lower.endswith((".tar.zst", ".tzst")):
+        run("tar", "--zstd", "-xf", archive, "-C", dest_root)
+    elif lower.endswith((".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tar")):
+        with tarfile.open(archive, "r:*") as tf:
+            tf.extractall(dest_root)
+    else:
+        raise RuntimeError(f"Unsupported iPhoneOS SDK archive format: {archive.name}")
+
+    # Prefer a directory named iPhoneOS*.sdk containing SDKSettings.json.
+    matches = sorted(
+        (p.parent for p in dest_root.rglob("SDKSettings.json")),
+        key=lambda p: (0 if "iphoneos" in p.name.lower() and p.name.endswith(".sdk") else 1, len(p.parts)),
+    )
+    if not matches:
+        raise FileNotFoundError(f"No SDKSettings.json found after extracting {archive}")
+    return matches[0]
+
+
+def build_pgo_stub(archive: Path, clang_bin: str, ar_bin: str) -> None:
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    source = archive.with_suffix(".c")
+    obj = archive.with_suffix(".o")
+    source.write_text(PGO_STUB_SOURCE)
+    run(
+        clang_bin, "-target", f"{XNU_ARCH}-apple-ios26.0", "-ffreestanding",
+        "-fno-stack-protector", "-mno-implicit-float", "-O2",
+        "-Wall", "-Wextra", "-Werror", "-c", source, "-o", obj,
+    )
+    archive.unlink(missing_ok=True)
+    run(ar_bin, "rcs", archive, obj)
+
+
+def build_pgo_stub_macos(archive: Path) -> None:
+    clang = subprocess.run(["xcrun", "--find", "clang"], capture_output=True, text=True, check=True).stdout.strip()
+    ar = subprocess.run(["xcrun", "--find", "ar"], capture_output=True, text=True, check=True).stdout.strip()
+    build_pgo_stub(archive, clang, ar)
+
+
+def setup_linux_bin26(
+    builder_dir: Path,
+    staged_sdk: Path,
+    sdk_info: dict,
+    linux_tc: dict,
+) -> Path:
+    """Create toolchains/linux/bin26 adapters and linux-toolchain.json matching macOS-DroidVM."""
+    tc_dir = builder_dir / "toolchains/linux"
+    bin26 = tc_dir / "bin26"
+    bin26.mkdir(parents=True, exist_ok=True)
+    apple_tc = Path(linux_tc["apple_tc"])
+    tc_bin = apple_tc / "bin"
+    llvm_bin = Path(linux_tc["llvm_bin_dir"])
+
+    py_deps = tc_dir / "python-deps"
+    if not py_deps.is_symlink() or os.readlink(py_deps) != str(apple_tc / "python-deps"):
+        if py_deps.is_symlink() or py_deps.is_file():
+            py_deps.unlink()
+        elif py_deps.is_dir():
+            shutil.rmtree(py_deps)
+        py_deps.symlink_to(apple_tc / "python-deps")
+
+    adapter = builder_dir / "compat/xnu-linux/linux/darwin-tool.py"
+    if not adapter.is_file():
+        raise FileNotFoundError(f"Missing Linux darwin-tool adapter: {adapter}")
+    for name in ("xcrun", "target-clang", "target-clang++", "target-iig", "plutil", "ditto"):
+        link = bin26 / name
+        if not link.is_symlink() or os.readlink(link) != str(adapter):
+            link.unlink(missing_ok=True)
+            link.symlink_to(adapter)
+
+    tools = {
+        "clang": str(bin26 / "target-clang"),
+        "clang++": str(bin26 / "target-clang++"),
+        "mig": str(tc_bin / "mig"),
+        "migcom": str(tc_bin / "migcom"),
+        "git": shutil.which("git") or "/usr/bin/git",
+        "cmake": shutil.which("cmake") or "/usr/bin/cmake",
+        "ninja": shutil.which("ninja") or "/usr/bin/ninja",
+        "unifdef": shutil.which("unifdef") or "/usr/bin/unifdef",
+        "python3": sys.executable,
+        "dsymutil": linux_tc["dsymutil"],
+    }
+    for name in ("ar", "nm", "lipo", "libtool", "otool", "strip", "nmedit"):
+        tools[name] = str(tc_bin / f"aarch64-apple-darwin-{name}")
+
+    config: dict = {
+        "sdk": str(staged_sdk),
+        "sdk_version": sdk_info["iphoneos_sdk_version"],
+        "clang": linux_tc["clang"],
+        "clangxx": linux_tc["clangxx"],
+        "ld": str(tc_bin / "aarch64-apple-darwin-ld"),
+        "tools": tools,
+        "python_deps": str(apple_tc / "python-deps"),
+        "sdk_settings_sha256": sdk_info["sdk_settings_sha256"],
+        "xnu_build_verified": False,
+    }
+    env_lock = builder_dir / "configs/env.lock.json"
+    if env_lock.is_file():
+        lock_data = json.loads(env_lock.read_text())
+        bin26_cfg = lock_data.get("toolchain", {}).get("bin26", {})
+        if isinstance(bin26_cfg, dict):
+            config.update(bin26_cfg)
+    else:
+        config.update({
+            "native_compile": True,
+            "drop_args": ["-mno-implicit-sme"],
+            "extra_args": [
+                "-fno-caret-diagnostics",
+                "-fno-diagnostics-show-note-include-stack",
+                "-Wno-reserved-identifier",
+                "-Wno-unsafe-buffer-usage",
+            ],
+        })
+    (bin26 / "linux-toolchain.json").write_text(json.dumps(config, indent=2) + "\n")
+    # Ensure llvm_bin is referenced cleanly in case callers inspect it.
+    _ = llvm_bin
+    return bin26
+
+
+def write_gunyah_mk_linux(
+    builder_dir: Path,
+    xnu_tree: Path,
+    staged_sdk: Path,
+    sdk_info: dict,
+    pgo_stub: Path,
+    bin26: Path,
+    linux_tc: dict,
+) -> Path:
+    """Write gunyah-linux.mk directly for Linux cross-compilation (dynamic multiarch libbsd/libmd)."""
+    try:
+        mem_bytes = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError, AttributeError):
+        mem_bytes = 16 * 1024 * 1024 * 1024
+    ncpu = os.cpu_count() or 4
+    apple_tc = Path(linux_tc["apple_tc"])
+    cctools = apple_tc / "cctools-dev"
+    tc_bin = apple_tc / "bin"
+
+    values = {
+        "XCRUN": str(bin26 / "xcrun"),
+        "SDKROOT_RESOLVED": str(staged_sdk),
+        "HOST_SDKROOT_RESOLVED": "/",
+        "SDKVERSION": sdk_info["iphoneos_sdk_version"],
+        "PLATFORM": "iPhoneOS",
+        "HOST_PLATFORM": "Linux",
+        "HOST_OS_VERSION": "",
+        "HOST_CC": linux_tc["clang"],
+        "HOST_FLEX": shutil.which("flex") or "/usr/bin/flex",
+        "HOST_BISON": shutil.which("bison") or "/usr/bin/bison",
+        "HOST_GM4": shutil.which("m4") or "/usr/bin/m4",
+        "CC": str(bin26 / "target-clang"),
+        "CXX": str(bin26 / "target-clang++"),
+        "PLUTIL": str(bin26 / "plutil"),
+        "PAX": shutil.which("pax") or "/usr/bin/pax",
+        "LINUX_HOST_CFLAGS": (
+            f"-I{builder_dir}/compat/xnu-linux/linux -I{cctools}/include "
+            f"-idirafter {cctools}/include/foreign -include bsd/stdlib.h "
+            "-include bsd/unistd.h -D__private_extern__=extern"
+        ),
+        "LINUX_HOST_LIBS": (
+            f"{cctools}/lib/libmacho.a {cctools}/lib/libstuff.a "
+            f"{linux_tc['libbsd']} {linux_tc['libmd']} -luuid"
+        ),
+        "MEMORY_SIZE": str(mem_bytes),
+        "SYSCTL_HW_PHYSICALCPU": str(ncpu),
+        "SYSCTL_HW_LOGICALCPU": str(ncpu),
+        "DO_CTFMERGE": "0",
+        "IIG": str(bin26 / "target-iig"),
+        "SCAN_BUILD": "",
+        "CTFINSERT": "",
+        "CTFCONVERT": "",
+        "CTFMERGE": "",
+        "CTFDUMP": "",
+        "DOCC": "",
+        "HOST_CODESIGN_ALLOCATE": "",
+        "LD_KERNEL_LIBS": str(pgo_stub),
+        "MIG": str(tc_bin / "mig"),
+        "MIGCOM": str(tc_bin / "migcom"),
+        "STRIP": str(tc_bin / "aarch64-apple-darwin-strip"),
+        "LIPO": str(tc_bin / "aarch64-apple-darwin-lipo"),
+        "LIBTOOL": str(tc_bin / "aarch64-apple-darwin-libtool"),
+        "OTOOL": str(tc_bin / "aarch64-apple-darwin-otool"),
+        "NM": str(tc_bin / "aarch64-apple-darwin-nm"),
+        "UNIFDEF": shutil.which("unifdef") or "/usr/bin/unifdef",
+        "DSYMUTIL": linux_tc["dsymutil"],
+        "NMEDIT": str(tc_bin / "aarch64-apple-darwin-nmedit"),
+        "GIT": shutil.which("git") or "/usr/bin/git",
+        "PYTHON": sys.executable,
+    }
+    lines = [f"# Generated Linux ({linux_tc['multiarch']}) host/iPhoneOS target tool selection for zhiyu CI."]
+    for key, val in values.items():
+        lines.append(f"override {key} := {val}")
+    content = "\n".join(lines) + "\n"
+
+    out_mk = builder_dir / "out/x12377/gunyah-linux.mk"
+    out_mk.parent.mkdir(parents=True, exist_ok=True)
+    out_mk.write_text(content)
+    tree_mk = xnu_tree / "gunyah-linux.mk"
+    if tree_mk.parent.is_dir():
+        tree_mk.write_text(content)
+    print(f"[build] Wrote Linux ({linux_tc['multiarch']}) gunyah-linux.mk -> {out_mk}", flush=True)
+    return out_mk
+
+
 def compile_platform_object(
     work: Path,
-    patches_dir: Path,
+    platform_patches_dir: Path,
+    patches_dir: Path | None,
     name: str,
     source: str,
     obj_name: str = "native-obj",
 ) -> None:
-    """Compile a single platform driver object using the kernel's C++ recipe (native macOS)."""
+    """Compile a single platform driver object using the kernel's C++ recipe."""
     x_dir = work / "macOS-DroidVM/out/x12377"
     tree = x_dir / "build/xnu" / obj_name / XNU_CONFIG
     cpo_path = tree / "iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
@@ -733,17 +1134,8 @@ def compile_platform_object(
     src_path = Path(source).resolve()
 
     if name == "ArmCpu":
-        counts = patches_dir / "platform/armcpu-spi-counts.patch"
-        if not counts.is_file():
-            raise FileNotFoundError(f"Missing ArmCpu patch: {counts}")
-        applied = subprocess.run(
-            ["patch", "--dry-run", "--reverse", "--force", "--batch", "--fuzz=0", "-p1", "-i", str(counts)],
-            cwd=src_path.parent,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        if applied.returncode:
-            run("patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", counts, cwd=src_path.parent)
+        counts = resolve_platform_patch(platform_patches_dir, patches_dir, "armcpu-spi-counts.patch")
+        apply_patch_idempotent(counts, src_path.parent)
 
     out = x_dir / "native-kexts" / name
     out.mkdir(parents=True, exist_ok=True)
@@ -773,6 +1165,7 @@ def compile_platform_object(
         "-Wno-unknown-warning-option",
         "-Wno-unused-parameter", "-Wno-c99-designator",
         "-Wno-reorder-init-list", "-Wno-deprecated-enum-enum-conversion",
+        "-Wno-unnecessary-virtual-specifier",
         "-Wno-missing-designated-field-initializers",
     ]
     env = dict(os.environ, CCC_OVERRIDE_OPTIONS="+-Wno-error=missing-designated-field-initializers")
@@ -783,49 +1176,35 @@ def compile_platform_object(
     print(f"[platform] {name}: 1 object(s) in {out}", flush=True)
 
 
-def checkout_pinned_git(dest: Path, url: str, commit: str) -> None:
+def checkout_git_ref(dest: Path, url: str, ref: str) -> str:
+    """Checkout a branch, tag, or commit SHA at depth 1 and return the resolved HEAD SHA."""
+    is_sha = bool(re.fullmatch(r"[0-9a-fA-F]{40}", ref))
     if (dest / ".git").is_dir():
+        cur_url = subprocess.run(
+            ["git", "-C", str(dest), "remote", "get-url", "origin"],
+            capture_output=True, text=True, check=False,
+        ).stdout.strip()
+        if cur_url != url:
+            run("git", "-C", dest, "remote", "set-url", "origin", url)
         head = git_head_sha(dest)
-        if head == commit:
-            print(f"[git] Reusing {dest} at pinned commit {commit}", flush=True)
-            return
-    dest.mkdir(parents=True, exist_ok=True)
-    if not (dest / ".git").is_dir():
+        if is_sha and head.lower() == ref.lower():
+            print(f"[git] Reusing {dest} at pinned commit {ref}", flush=True)
+            return head
+    else:
+        dest.mkdir(parents=True, exist_ok=True)
         run("git", "init", "-q", dest)
         run("git", "-C", dest, "remote", "add", "origin", url)
-    print(f"[git] Fetching {url} @ {commit} ...", flush=True)
-    run("git", "-C", dest, "fetch", "-q", "--depth", "1", "origin", commit)
+    print(f"[git] Fetching {url} @ {ref} ...", flush=True)
+    run("git", "-C", dest, "fetch", "-q", "--depth", "1", "origin", ref)
     run("git", "-C", dest, "checkout", "-q", "-f", "FETCH_HEAD")
+    run("git", "-C", dest, "clean", "-fdq")
+    resolved = git_head_sha(dest)
+    print(f"[git] {dest.name} -> {resolved}", flush=True)
+    return resolved
 
 
-def apply_xnu_patch_series(xnu_tree: Path, patches_dir: Path) -> int:
-    series_file = patches_dir / "series"
-    if not series_file.is_file():
-        raise FileNotFoundError(
-            f"Missing XNU patch series file: {series_file}. "
-            "Provide --patches-dir pointing to kernel/patches/xnu-12377.121.6/."
-        )
-    applied_count = 0
-    for raw_line in series_file.read_text().splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        patch_path = patches_dir / line
-        if not patch_path.is_file():
-            raise FileNotFoundError(f"Patch listed in series not found: {patch_path}")
-        check = subprocess.run(
-            ["patch", "--dry-run", "--reverse", "--force", "--batch", "--fuzz=0", "-p1", "-i", str(patch_path)],
-            cwd=xnu_tree,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        if check.returncode == 0:
-            applied_count += 1
-            continue
-        run("patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", patch_path, cwd=xnu_tree)
-        applied_count += 1
-    print(f"[patch] Verified/applied {applied_count} XNU patches from {series_file}", flush=True)
-    return applied_count
+def checkout_pinned_git(dest: Path, url: str, commit: str) -> None:
+    checkout_git_ref(dest, url, commit)
 
 
 def _find_macos_tool(tool: str, *, sdk: str | None = None) -> str:
@@ -983,6 +1362,9 @@ def run_native_xnu_make(
     jobs: str,
     extra_env: dict[str, str],
     log_path: Path,
+    ios_clang: str,
+    ios_clangxx: str,
+    extra_path_dirs: list[str] | None = None,
     arm_dt_platform: str = "1",
     armcpu: str = "1",
     deployment_flags: str = DEPLOYMENT_TARGET_FLAGS,
@@ -990,11 +1372,9 @@ def run_native_xnu_make(
     ld_archives: str = "",
     archive_deps: str = "",
 ) -> subprocess.CompletedProcess[str]:
-    """Invoke XNU make directly on native macOS without sourcing upstream Linux env.sh/build-kernel.sh."""
-    ios_clang = _find_macos_tool("clang", sdk="iphoneos")
-    ios_clangxx = _find_macos_tool("clang++", sdk="iphoneos")
+    """Invoke XNU make directly (native macOS or Linux cross-compile)."""
     if not ios_clang or not ios_clangxx:
-        raise RuntimeError("Missing native iPhoneOS clang/clang++ from Xcode")
+        raise RuntimeError("Missing iPhoneOS clang/clang++")
 
     build_xnu = builder_x / "build/xnu"
     objroot = build_xnu / f"{obj_name}-obj"
@@ -1023,13 +1403,17 @@ def run_native_xnu_make(
         f"{arm64e_flags} -DXNU_SOURCE_CORECRYPTO14=0 -DXNU_SOURCE_PTHREAD=0 "
         f"-DXNU_NATIVE_PAN=1 -DXNU_ARM_DT_PLATFORM={arm_dt_platform} -DXNU_ARMCPU={armcpu} "
         "-Wno-unknown-warning-option -Wno-reserved-identifier -Wno-pre-c11-compat "
-        "-Wno-missing-designated-field-initializers -Wno-ms-bitfield-padding"
+        "-Wno-missing-designated-field-initializers -Wno-suggest-override "
+        "-Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override "
+        "-Wno-ms-bitfield-padding"
     )
     if extra_cflags:
         x_cflags = f"{x_cflags} {extra_cflags}"
 
     env = dict(os.environ)
     env.update(extra_env)
+    if extra_path_dirs:
+        env["PATH"] = os.pathsep.join([*extra_path_dirs, env.get("PATH", "")])
     env.update(
         SDKROOT=str(staged_sdk),
         KERNEL_SDKROOT=str(fakeroot),
@@ -1086,7 +1470,7 @@ def run_native_xnu_make(
         return subprocess.run(cmd, cwd=builder_x, env=env, stdout=stream, stderr=subprocess.STDOUT, text=True)
 
 
-def build_fakeroot_macos(
+def build_fakeroot(
     *,
     builder_dir: Path,
     builder_x: Path,
@@ -1096,6 +1480,11 @@ def build_fakeroot_macos(
     gunyah_mk: Path,
     jobs: str,
     logs_dir: Path,
+    ios_clang: str,
+    ios_clangxx: str,
+    raw_clang: str,
+    ar_bin: str,
+    extra_path_dirs: list[str] | None = None,
 ) -> Path:
     """Build out/x12377/fakeroot (AvailabilityVersions, libplatform, libdispatch headers, installhdrs, libfirehose_kernel.a)."""
     fakeroot = builder_x / "fakeroot"
@@ -1115,8 +1504,8 @@ def build_fakeroot_macos(
     checkout_pinned_git(libdisp_src, LIBDISPATCH_URL, LIBDISPATCH_COMMIT)
 
     # 1. AvailabilityVersions -> fakeroot and writable staged_sdk overlay.
-    cmake_bin = _find_macos_tool("cmake") or "cmake"
-    ninja_bin = _find_macos_tool("ninja") or "ninja"
+    cmake_bin = shutil.which("cmake") or "cmake"
+    ninja_bin = shutil.which("ninja") or "ninja"
     avail_log = logs_dir / "availability.log"
     print("[fakeroot] Installing AvailabilityVersions ...", flush=True)
     with avail_log.open("w") as stream:
@@ -1154,7 +1543,7 @@ def build_fakeroot_macos(
             shutil.copytree(src_dir, fakeroot / dst_rel, dirs_exist_ok=True, symlinks=True)
 
     # 3. libdispatch kernel headers via unifdef.
-    unifdef_bin = _find_macos_tool("unifdef") or "unifdef"
+    unifdef_bin = shutil.which("unifdef") or "unifdef"
     os_headers = fakeroot / "usr/local/include/os"
     os_headers.mkdir(parents=True, exist_ok=True)
     for header in (libdisp_src / "os").glob("*.h"):
@@ -1196,6 +1585,9 @@ def build_fakeroot_macos(
         jobs=jobs,
         extra_env={"CCC_OVERRIDE_OPTIONS": "+-Wno-error=missing-designated-field-initializers"},
         log_path=installhdrs_log,
+        ios_clang=ios_clang,
+        ios_clangxx=ios_clangxx,
+        extra_path_dirs=extra_path_dirs,
         arm_dt_platform="0",
         armcpu="0",
     )
@@ -1204,11 +1596,9 @@ def build_fakeroot_macos(
         raise RuntimeError(f"XNU installhdrs failed; see {installhdrs_log}")
     run("cp", "-a", f"{builder_x / 'build/xnu/hdrs-dst'}/.", str(fakeroot))
 
-    # 5. Build libfirehose_kernel.a natively for arm64e.
-    ios_clang = _find_macos_tool("clang", sdk="iphoneos")
-    ar_bin = _find_macos_tool("ar")
+    # 5. Build libfirehose_kernel.a for arm64e.
     res_dir = subprocess.run(
-        [ios_clang, "-print-resource-dir"], capture_output=True, text=True, check=True
+        [raw_clang, "-print-resource-dir"], capture_output=True, text=True, check=True
     ).stdout.strip()
     k_fw = fakeroot / "System/Library/Frameworks/Kernel.framework/Versions/A"
     fh_obj_dir = builder_x / f"build/firehose-{XNU_ARCH}"
@@ -1220,7 +1610,7 @@ def build_fakeroot_macos(
     with fh_log.open("w") as stream:
         res = subprocess.run(
             [
-                ios_clang,
+                raw_clang,
                 "-target", f"{XNU_ARCH}-apple-ios26.0",
                 "-isysroot", str(staged_sdk),
                 "-ffreestanding", "-nostdinc", "-fno-stack-protector",
@@ -1255,22 +1645,29 @@ def build_fakeroot_macos(
     return fakeroot
 
 
-def run_native_build(args: argparse.Namespace) -> None:
+def resolve_build_mode(requested: str) -> str:
+    if requested != "auto":
+        return requested
+    sys_name = platform.system()
+    if sys_name == "Darwin":
+        return "macos"
+    if sys_name == "Linux":
+        return "linux"
+    raise RuntimeError(f"Unsupported host OS for auto mode: {sys_name}")
+
+
+def run_build(args: argparse.Namespace) -> None:
+    mode = resolve_build_mode(args.mode)
     segments, lock_source = load_mac17j_segments(args.lock_file)
     sdam_off, sdam_source = resolve_sdam_offset(args.board_toml, args.sdam_offset)
     cflags = build_extra_cflags(sdam_off)
     segaddrs = build_segaddrs_flag(segments)
 
-    patches_dir = args.patches_dir
-    if not patches_dir.is_dir() or not (patches_dir / "series").is_file():
-        raise FileNotFoundError(
-            f"Patch series directory not found at {patches_dir}. "
-            "Because refs/ is gitignored, pass --patches-dir or configure PATCHES_REPO_URL."
-        )
-
-    sdk_info = detect_native_xcode_and_sdk()
-    print(f"[sdk] Xcode: {sdk_info['xcode']}", flush=True)
-    print(f"[sdk] iPhoneOS SDK: {sdk_info['iphoneos_sdk_version']} ({sdk_info['iphoneos_sdk_path']})", flush=True)
+    platform_patches_dir = args.platform_patches_dir.resolve()
+    patches_dir = args.patches_dir.resolve() if args.patches_dir else None
+    armcpu_patch = resolve_platform_patch(platform_patches_dir, patches_dir, "armcpu-spi-counts.patch")
+    armdt_patch = resolve_platform_patch(platform_patches_dir, patches_dir, "armdt-options.patch")
+    print(f"[mode] {mode} | platform patches: {armcpu_patch.name}, {armdt_patch.name}", flush=True)
 
     work = args.work_dir.resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -1278,19 +1675,72 @@ def run_native_build(args: argparse.Namespace) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     x_dir = work / "out/x12377"
     x_dir.mkdir(parents=True, exist_ok=True)
-    native_tc = work / "toolchains/macos"
-    native_tc.mkdir(parents=True, exist_ok=True)
     jobs = str(args.jobs or os.cpu_count() or 4)
 
-    # 1. Stage writable iPhoneOS SDK overlay for AvailabilityVersions.
-    staged_sdk = native_tc / "iPhoneOS.sdk"
-    stage_ios_sdk(staged_sdk, Path(sdk_info["iphoneos_sdk_path"]))
+    # 1. Prepare host toolchain, writable iPhoneOS SDK overlay, and PGO stub.
+    builder_dir = work / "macOS-DroidVM"
+    builder_x = builder_dir / "out/x12377"
+    builder_x.mkdir(parents=True, exist_ok=True)
+    checkout_pinned_git(builder_dir, BUILDER_URL, BUILDER_COMMIT)
 
-    # 2. Build freestanding PGO stub archive with native Apple clang/ar.
-    pgo_stub = native_tc / "libkext_pgo_stub.a"
-    build_pgo_stub_macos(pgo_stub)
+    extra_path_dirs: list[str] = []
+    if mode == "macos":
+        sdk_info = detect_native_xcode_and_sdk()
+        print(f"[sdk] Xcode: {sdk_info['xcode']}", flush=True)
+        print(f"[sdk] iPhoneOS SDK: {sdk_info['iphoneos_sdk_version']} ({sdk_info['iphoneos_sdk_path']})", flush=True)
+        tc_dir = work / "toolchains/macos"
+        tc_dir.mkdir(parents=True, exist_ok=True)
+        staged_sdk = tc_dir / "iPhoneOS.sdk"
+        stage_ios_sdk(staged_sdk, Path(sdk_info["iphoneos_sdk_path"]))
+        pgo_stub = tc_dir / "libkext_pgo_stub.a"
+        build_pgo_stub_macos(pgo_stub)
+        ios_clang = _find_macos_tool("clang", sdk="iphoneos")
+        ios_clangxx = _find_macos_tool("clang++", sdk="iphoneos")
+        raw_clang = ios_clang
+        ar_bin = _find_macos_tool("ar")
+        linux_tc = None
+    else:
+        apple_tc = args.apple_toolchain_dir.resolve()
+        linux_tc = detect_linux_toolchain(apple_tc)
+        print(f"[tc] Linux {linux_tc['multiarch']} | LLVM: {linux_tc['clang']} | Apple TC: {apple_tc}", flush=True)
+        tc_dir = work / "toolchains/linux"
+        tc_dir.mkdir(parents=True, exist_ok=True)
+        staged_sdk = tc_dir / "iPhoneOS.sdk"
 
-    # 3. Prepare KDK headers-only root (ONLY the 4 required header modules).
+        if args.ios_sdk_dir:
+            src_sdk = args.ios_sdk_dir.resolve()
+            sdk_info = _validate_ios_sdk_dir(src_sdk)
+            stage_ios_sdk(staged_sdk, src_sdk)
+        elif args.ios_sdk_url:
+            sdk_extract_root = tc_dir / "ios-sdk-src"
+            with tempfile.TemporaryDirectory(prefix="zhiyu-sdk-dl-") as tmp_dl:
+                url_path = args.ios_sdk_url.split("?", 1)[0]
+                suffix = "".join(Path(url_path).suffixes[-2:]) or ".tar.gz"
+                archive_path = Path(tmp_dl) / f"ios-sdk{suffix}"
+                download_file(args.ios_sdk_url, archive_path, args.ios_sdk_sha256, args.ios_sdk_auth_header, "sdk")
+                extracted_sdk = extract_ios_sdk_archive(archive_path, sdk_extract_root)
+            sdk_info = _validate_ios_sdk_dir(extracted_sdk)
+            stage_ios_sdk(staged_sdk, extracted_sdk)
+        elif (staged_sdk / "SDKSettings.json").is_file():
+            sdk_info = _validate_ios_sdk_dir(staged_sdk)
+        else:
+            raise RuntimeError(
+                "Linux cross-compile requires an iPhoneOS 17+ SDK via --ios-sdk-dir or --ios-sdk-url "
+                "(or env IOS_SDK_URL)."
+            )
+        sdk_info["host_multiarch"] = linux_tc["multiarch"]
+        print(f"[sdk] iPhoneOS SDK: {sdk_info['iphoneos_sdk_version']} ({sdk_info['iphoneos_sdk_path']})", flush=True)
+
+        pgo_stub = tc_dir / "libkext_pgo_stub.a"
+        ar_bin = str(apple_tc / "bin/aarch64-apple-darwin-ar")
+        build_pgo_stub(pgo_stub, linux_tc["clang"], ar_bin)
+        bin26 = setup_linux_bin26(builder_dir, staged_sdk, sdk_info, linux_tc)
+        ios_clang = str(bin26 / "target-clang")
+        ios_clangxx = str(bin26 / "target-clang++")
+        raw_clang = linux_tc["clang"]
+        extra_path_dirs = [str(apple_tc / "bin"), linux_tc["llvm_bin_dir"]]
+
+    # 2. Prepare KDK headers-only root (ONLY the 4 required header modules).
     kdk_root = x_dir / "kdk"
     if args.kdk_dmg:
         extract_kdk_headers(args.kdk_dmg, kdk_root, args.kdk_sha256)
@@ -1306,25 +1756,24 @@ def run_native_build(args: argparse.Namespace) -> None:
             "TrustedExecutionMonitor) can be extracted to a temporary directory."
         )
 
-    # 4. Clone/pin macOS-DroidVM builder, XNU source, and platform driver repos.
-    builder_dir = work / "macOS-DroidVM"
-    builder_x = builder_dir / "out/x12377"
-    builder_x.mkdir(parents=True, exist_ok=True)
-    checkout_pinned_git(builder_dir, BUILDER_URL, BUILDER_COMMIT)
-
+    # 3. Checkout pre-patched PickaxeHit/xnu-zhiyu branch/ref & platform driver repos.
     xnu_tree = builder_dir / "k27/xnu"
-    checkout_pinned_git(xnu_tree, XNU_URL, XNU_COMMIT)
-    apply_xnu_patch_series(xnu_tree, patches_dir)
+    xnu_commit = checkout_git_ref(xnu_tree, args.xnu_url, args.xnu_ref)
+    verify_xnu_tree_clean(xnu_tree)
 
     un_dir = builder_x / "un"
     checkout_pinned_git(un_dir / "drivers/ArmDTPlatform", ARMDTPLATFORM_URL, ARMDTPLATFORM_COMMIT)
     checkout_pinned_git(un_dir / "drivers/ArmCpu", ARMCPU_URL, ARMCPU_COMMIT)
 
-    # 5. Generate native macOS gunyah-linux.mk directly (skips macOS-DroidVM Linux setup-env.py:gunyah_mk()).
-    gunyah_mk = write_native_gunyah_mk_macos(builder_dir, xnu_tree, staged_sdk, sdk_info, pgo_stub)
+    # 4. Generate host-specific gunyah-linux.mk.
+    if mode == "macos":
+        gunyah_mk = write_native_gunyah_mk_macos(builder_dir, xnu_tree, staged_sdk, sdk_info, pgo_stub)
+    else:
+        assert linux_tc is not None
+        gunyah_mk = write_gunyah_mk_linux(builder_dir, xnu_tree, staged_sdk, sdk_info, pgo_stub, bin26, linux_tc)
 
-    # 6. Build fakeroot headers & libfirehose_kernel.a natively on macOS.
-    fakeroot = build_fakeroot_macos(
+    # 5. Build fakeroot headers & libfirehose_kernel.a.
+    fakeroot = build_fakeroot(
         builder_dir=builder_dir,
         builder_x=builder_x,
         xnu_tree=xnu_tree,
@@ -1333,27 +1782,24 @@ def run_native_build(args: argparse.Namespace) -> None:
         gunyah_mk=gunyah_mk,
         jobs=jobs,
         logs_dir=output_dir,
+        ios_clang=ios_clang,
+        ios_clangxx=ios_clangxx,
+        raw_clang=raw_clang,
+        ar_bin=ar_bin,
+        extra_path_dirs=extra_path_dirs,
     )
 
-    # 7. Apply ArmDTPlatform options patch (if upstream tree is present).
+    # 6. Apply vendored ArmDTPlatform options patch (with patch -E).
     platform_dir = un_dir / "build/platform-12377-arm64e"
-    armdt_patch = patches_dir / "platform/armdt-options.patch"
-    if un_dir.is_dir() and armdt_patch.is_file():
-        applied = subprocess.run(
-            ["patch", "--dry-run", "--reverse", "--force", "--batch", "--fuzz=0", "-p1", "-i", str(armdt_patch)],
-            cwd=un_dir,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        if applied.returncode:
-            run("patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", armdt_patch, cwd=un_dir)
+    if un_dir.is_dir():
+        if apply_patch_idempotent(armdt_patch, un_dir):
             for stale in (platform_dir / "ArmDTPlatform").rglob("*.a"):
                 stale.unlink()
             for stale in un_dir.rglob("*.o"):
                 if "ArmDTPlatform" in str(stale):
                     stale.unlink()
 
-    # 8. Configure native macOS XNU build environment (zhiyu identity, SM8750_SLEEP_SDAM_OFFSET=0x60).
+    # 7. Configure XNU build environment (zhiyu identity, SM8750_SLEEP_SDAM_OFFSET).
     obj = builder_x / "build/xnu/native-obj"
     iig_dir = builder_dir / "k27/iig"
     if iig_dir.is_dir() and not obj.is_dir():
@@ -1385,6 +1831,9 @@ def run_native_build(args: argparse.Namespace) -> None:
         jobs=jobs,
         extra_env=base_env,
         log_path=bootstrap_log,
+        ios_clang=ios_clang,
+        ios_clangxx=ios_clangxx,
+        extra_path_dirs=extra_path_dirs,
         extra_cflags=cflags,
         ld_archives=linker,
     )
@@ -1393,8 +1842,8 @@ def run_native_build(args: argparse.Namespace) -> None:
         _dump_log_tail(bootstrap_log)
         raise RuntimeError(f"XNU bootstrap failed; see {bootstrap_log}")
 
-    # 9. Build libArmDTPlatform.a and libArmCpu.a using --platform-compile and native macOS ar.
-    ar_bin = _find_macos_tool("ar")
+    # 8. Build libArmDTPlatform.a and libArmCpu.a using --platform-compile.
+    platform_ar = ar_bin if mode == "macos" else (linux_tc["llvm_ar"] if linux_tc else ar_bin)
     archives = [platform_dir / name / f"lib{name}.a" for name in ("ArmDTPlatform", "ArmCpu")]
     for name, script in (("ArmDTPlatform", "rtc"), ("ArmCpu", "cpu")):
         (platform_dir / name).mkdir(parents=True, exist_ok=True)
@@ -1403,9 +1852,12 @@ def run_native_build(args: argparse.Namespace) -> None:
             raise FileNotFoundError(f"Missing platform archive script: {recipe_path}")
         recipe = recipe_path.read_text()
         recipe = recipe.replace("--obj k27-obj", "--obj native-obj")
-        self_cmd = f"{sys.executable} {Path(__file__).resolve()} --work-dir {work} --patches-dir {patches_dir} --platform-compile"
+        self_cmd = (
+            f"{sys.executable} {Path(__file__).resolve()} "
+            f"--work-dir {work} --platform-patches-dir {platform_patches_dir} --platform-compile"
+        )
         recipe = recipe.replace("python3 scripts/build-native-kext.py", self_cmd)
-        recipe = recipe.replace("/usr/lib/llvm-21/bin/llvm-ar", ar_bin)
+        recipe = recipe.replace("/usr/lib/llvm-21/bin/llvm-ar", platform_ar)
         if name == "ArmDTPlatform":
             power = builder_dir / "patches/drivers/ArmDTPlatform-power-hierarchy.patch"
             if power.is_file():
@@ -1415,9 +1867,12 @@ def run_native_build(args: argparse.Namespace) -> None:
         adapted = builder_dir / f"k27/build-native-{script}.sh"
         adapted.write_text(recipe)
         print(f"[platform] Building lib{name}.a ...", flush=True)
-        run("bash", adapted, cwd=builder_dir, env=dict(os.environ, **base_env))
+        sub_env = dict(os.environ, **base_env)
+        if extra_path_dirs:
+            sub_env["PATH"] = os.pathsep.join([*extra_path_dirs, sub_env.get("PATH", "")])
+        run("bash", adapted, cwd=builder_dir, env=sub_env)
 
-    # 10. Final link with -Wl,-force_load for both platform archives.
+    # 9. Final link with -Wl,-force_load for both platform archives.
     kernel_log = output_dir / "kernel-link.log"
     print("[build] Running final XNU kernel link ...", flush=True)
     res = run_native_xnu_make(
@@ -1432,6 +1887,9 @@ def run_native_build(args: argparse.Namespace) -> None:
         jobs=jobs,
         extra_env=base_env,
         log_path=kernel_log,
+        ios_clang=ios_clang,
+        ios_clangxx=ios_clangxx,
+        extra_path_dirs=extra_path_dirs,
         extra_cflags=cflags,
         ld_archives=linker + "".join(f" -Wl,-force_load,{a}" for a in archives),
         archive_deps=" ".join(str(a) for a in archives),
@@ -1444,7 +1902,7 @@ def run_native_build(args: argparse.Namespace) -> None:
     kernel_out = output_dir / "kernel.macho"
     shutil.copyfile(produced, kernel_out)
 
-    # 11. Strict self-checks & manifest generation.
+    # 10. Strict self-checks & manifest generation.
     verify_result = verify_kernel_macho(kernel_out, segments)
     if not verify_result["ok"]:
         for err in verify_result["errors"]:
@@ -1460,6 +1918,10 @@ def run_native_build(args: argparse.Namespace) -> None:
         version=args.version,
         lock_source=lock_source,
         sdk_info=sdk_info,
+        host_mode=mode,
+        xnu_url=args.xnu_url,
+        xnu_ref=args.xnu_ref,
+        xnu_commit=xnu_commit,
     )
     print(f"[ok] Built and verified {kernel_out} ({verify_result['file_size'] / 1048576:.2f} MiB)")
 
@@ -1563,17 +2025,36 @@ def run_self_test() -> int:
         res_bad_arch = verify_kernel_macho(bad_arch_path, DEFAULT_MAC17J_SEGMENTS, cross_check_otool=False)
         assert not res_bad_arch["ok"], "Expected non-arm64e cpusubtype to fail"
 
+        # Case 5: clean EXTERNAL_HEADERS without TrustCache/API.h MUST pass
+        clean_xnu = tdir / "xnu-clean"
+        (clean_xnu / "EXTERNAL_HEADERS").mkdir(parents=True)
+        (clean_xnu / "EXTERNAL_HEADERS/stddef.h").write_text("// ok\n")
+        verify_xnu_tree_clean(clean_xnu)
+
+        # Case 6: 0-byte EXTERNAL_HEADERS/TrustCache/API.h shadow file MUST fail
+        dirty_xnu = tdir / "xnu-dirty"
+        shadow = dirty_xnu / "EXTERNAL_HEADERS/TrustCache/API.h"
+        shadow.parent.mkdir(parents=True)
+        shadow.write_bytes(b"")
+        try:
+            verify_xnu_tree_clean(dirty_xnu)
+            raise AssertionError("Expected 0-byte TrustCache/API.h shadow file to fail")
+        except RuntimeError as exc:
+            assert "TrustCache/API.h" in str(exc)
+
     print(
-        f"[self-test] PASS (4/4 cases, {len(DEFAULT_MAC17J_SEGMENTS)} mac17j segments verified, "
-        "manifest & sha256 validated)"
+        f"[self-test] PASS (6/6 cases, {len(DEFAULT_MAC17J_SEGMENTS)} mac17j segments verified, "
+        "TrustCache shadow guard, manifest & sha256 validated)"
     )
     return 0
 
 
 def main() -> int:
-    # Sub-mode matching kernel.py --platform-compile so adapted platform scripts can call back cleanly.
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", default=TARGET_BUILD, help=f"Build/release version tag (default: {TARGET_BUILD})")
+    parser.add_argument("--mode", choices=("auto", "macos", "linux"), default="auto", help="Host build mode (default: auto)")
+    parser.add_argument("--xnu-url", default=XNU_URL, help=f"Pre-patched XNU git repository URL (default: {XNU_URL})")
+    parser.add_argument("--xnu-ref", default=XNU_REF, help=f"XNU branch, tag, or commit SHA (default: {XNU_REF})")
     parser.add_argument("--work-dir", type=Path, default=ROOT / "out/ci-kernel-work", help="Temporary build workspace")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "out/ci-kernel", help="Directory for kernel.macho and manifest")
     parser.add_argument(
@@ -1583,10 +2064,16 @@ def main() -> int:
         help="Path to kernel-build.lock.toml (falls back to embedded mac17j_segments if absent)",
     )
     parser.add_argument(
+        "--platform-patches-dir",
+        type=Path,
+        default=DEFAULT_PLATFORM_PATCHES_DIR,
+        help="Directory holding vendored armcpu-spi-counts.patch and armdt-options.patch",
+    )
+    parser.add_argument(
         "--patches-dir",
         type=Path,
-        default=DEFAULT_REF_ROOT / f"kernel/patches/{XNU_VERSION}",
-        help=f"Path to XNU patch series directory containing 'series' (default: refs/.../{XNU_VERSION})",
+        default=None,
+        help="Optional legacy fallback directory containing platform/*.patch (series file no longer required)",
     )
     parser.add_argument("--board-toml", type=Path, default=DEFAULT_BOARD_TOML, help="Path to boards/zhiyu/board.toml")
     parser.add_argument("--sdam-offset", type=lambda v: int(v, 0), default=None, help="Override SM8750_SLEEP_SDAM_OFFSET (default: 0x60)")
@@ -1595,16 +2082,21 @@ def main() -> int:
     parser.add_argument("--kdk-url", default=os.environ.get("KDK_URL", ""), help="URL to fetch KDK .dmg (or env KDK_URL)")
     parser.add_argument("--kdk-sha256", default=os.environ.get("KDK_SHA256", "") or None, help="Expected SHA-256 of KDK .dmg")
     parser.add_argument("--kdk-auth-header", default=os.environ.get("KDK_AUTH_HEADER", "") or None, help="Optional HTTP auth header 'Name: Value'")
+    parser.add_argument("--ios-sdk-dir", type=Path, default=None, help="Linux mode: local extracted iPhoneOS.sdk directory")
+    parser.add_argument("--ios-sdk-url", default=os.environ.get("IOS_SDK_URL", ""), help="Linux mode: URL to iPhoneOS.sdk archive (or env IOS_SDK_URL)")
+    parser.add_argument("--ios-sdk-sha256", default=os.environ.get("IOS_SDK_SHA256", "") or None, help="Expected SHA-256 of iPhoneOS.sdk archive")
+    parser.add_argument("--ios-sdk-auth-header", default=os.environ.get("IOS_SDK_AUTH_HEADER", "") or None, help="Optional HTTP auth header for IOS_SDK_URL")
+    parser.add_argument("--apple-toolchain-dir", type=Path, default=Path("/opt/apple-toolchain"), help="Linux mode: path to open-source Apple cross-toolchain")
     parser.add_argument("--platform-compile", nargs=2, metavar=("NAME", "SOURCE"), help=argparse.SUPPRESS)
     parser.add_argument("--obj", default="native-obj", help=argparse.SUPPRESS)
     parser.add_argument("--verify-only", type=Path, default=None, help="Verify an existing kernel.macho and write sha256/manifest")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved build plan without cloning, downloading, or compiling")
-    parser.add_argument("--self-test", action="store_true", help="Run built-in unit self-tests on the Mach-O parser and validators")
+    parser.add_argument("--self-test", action="store_true", help="Run built-in unit self-tests on the Mach-O parser, TrustCache guard, and validators")
     args = parser.parse_args()
 
     if args.platform_compile:
         name, source = args.platform_compile
-        compile_platform_object(args.work_dir, args.patches_dir, name, source, args.obj)
+        compile_platform_object(args.work_dir, args.platform_patches_dir, args.patches_dir, name, source, args.obj)
         return 0
 
     if args.self_test:
@@ -1627,15 +2119,22 @@ def main() -> int:
             sdam_source=sdam_source,
             version=args.version,
             lock_source=lock_source,
+            xnu_url=args.xnu_url,
+            xnu_ref=args.xnu_ref,
         )
         print(f"[verify] PASS: {args.verify_only} ({res['segments_verified']}/{res['segments_expected']} segments)")
         return 0
 
     if args.dry_run:
+        effective_mode = resolve_build_mode(args.mode)
+        armcpu_ok = (args.platform_patches_dir / "armcpu-spi-counts.patch").is_file()
+        armdt_ok = (args.platform_patches_dir / "armdt-options.patch").is_file()
         plan = {
-            "mode": "dry-run-native-macos",
+            "mode": f"dry-run-{effective_mode}",
+            "host_mode": effective_mode,
             "version": args.version,
-            "xnu": f"{XNU_VERSION} @ {XNU_COMMIT}",
+            "xnu_url": args.xnu_url,
+            "xnu_ref": args.xnu_ref,
             "builder": f"{BUILDER_URL} @ {BUILDER_COMMIT}",
             "arch": XNU_ARCH,
             "config": XNU_CONFIG,
@@ -1647,15 +2146,17 @@ def main() -> int:
             "extra_cflags": build_extra_cflags(sdam_off),
             "lock_source": lock_source,
             "mac17j_segments_count": len(segments),
-            "patches_dir": str(args.patches_dir),
-            "patches_series_exists": (args.patches_dir / "series").is_file(),
+            "platform_patches_dir": str(args.platform_patches_dir),
+            "platform_patches_exist": armcpu_ok and armdt_ok,
             "kdk_header_modules": list(KDK_HEADER_MODULES),
             "host_os": platform.system(),
+            "host_multiarch": resolve_multiarch() if effective_mode == "linux" else "darwin",
+            "apple_toolchain_dir": str(args.apple_toolchain_dir) if effective_mode == "linux" else None,
         }
         print(json.dumps(plan, indent=2))
         return 0
 
-    run_native_build(args)
+    run_build(args)
     return 0
 
 

@@ -1,20 +1,41 @@
-name: Build zhiyu XNU Kernel (macOS 15 Native)
+name: Build zhiyu XNU Kernel
 
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: "GitHub-hosted runner (macos-15-intel recommended; ubuntu-24.04-arm requires IOS_SDK_URL)"
+        required: false
+        type: choice
+        default: "macos-15-intel"
+        options:
+          - macos-15-intel
+          - macos-14
+          - macos-15
+          - ubuntu-24.04-arm
+          - ubuntu-latest
       version:
         description: "Build / manifest version label (e.g. 26C62)"
         required: false
         type: string
         default: "26C62"
+      xnu_ref:
+        description: "Branch, tag, or commit SHA in PickaxeHit/xnu-zhiyu"
+        required: false
+        type: string
+        default: "zhiyu-12377.121.6"
       clean_cache:
-        description: "Bypass cached ccache and upstream git checkouts"
+        description: "Bypass cached ccache, upstream git checkouts, and cross-toolchain"
         required: false
         type: boolean
         default: false
       kdk_url:
         description: "Optional override URL for Kernel Debug Kit .dmg (defaults to secrets.KDK_URL)"
+        required: false
+        type: string
+        default: ""
+      ios_sdk_url:
+        description: "Optional override URL for iPhoneOS.sdk archive (Linux runners only; defaults to secrets.IOS_SDK_URL)"
         required: false
         type: string
         default: ""
@@ -30,16 +51,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-kernel:
-    name: Build kernel.macho (macos-15, native)
-    runs-on: macos-15
+  build-macos:
+    name: Build kernel.macho (${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-15-intel' }})
+    if: ${{ github.event_name != 'workflow_dispatch' || startsWith(inputs.runner, 'macos-') }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 120
 
     env:
       OUTPUT_DIR: ${{ github.workspace }}/out/ci-kernel
       CCACHE_MAXSIZE: 2G
-      PATCHES_DIR: ${{ github.workspace }}/refs/onepluspad-2pro-macos/kernel/patches/xnu-12377.121.6
-      LOCK_FILE: ${{ github.workspace }}/refs/onepluspad-2pro-macos/pins/kernel-build.lock.toml
+      XNU_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.xnu_ref || 'zhiyu-12377.121.6' }}
+      PLATFORM_PATCHES_DIR: ${{ github.workspace }}/patches/platform
 
     steps:
       - name: Checkout repository
@@ -50,7 +72,6 @@ jobs:
         run: |
           echo "WORK_DIR=${RUNNER_TEMP}/zhiyu-kernel-work" >> "$GITHUB_ENV"
           echo "CCACHE_DIR=${RUNNER_TEMP}/ccache" >> "$GITHUB_ENV"
-
 
       - name: Resolve build version
         id: meta
@@ -65,13 +86,36 @@ jobs:
             VER="26C62"
           fi
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
-          echo "Resolved build version: ${VER}"
+          echo "Resolved build version: ${VER} | xnu_ref: ${XNU_REF}"
 
-      - name: Check preinstalled Xcode and iPhoneOS.sdk
+      - name: Check and select Xcode with iPhoneOS.sdk >= 17
         shell: bash
         run: |
           set -euo pipefail
           echo "::group::Xcode & SDK inventory"
+          ls -d /Applications/Xcode*.app || true
+          ACTIVE_VER="$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
+          ACTIVE_PATH="$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)"
+          ACTIVE_MAJOR="${ACTIVE_VER%%.*}"
+          if [[ -z "${ACTIVE_PATH}" || -z "${ACTIVE_VER}" || ! -f "${ACTIVE_PATH}/SDKSettings.json" || "${ACTIVE_MAJOR:-0}" -lt 17 ]]; then
+            SELECTED=""
+            for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+              if [[ -d "${app}/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs" ]]; then
+                SDK_JSON="$(find "${app}/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs" -maxdepth 2 -name SDKSettings.json 2>/dev/null | sort -V | tail -n 1 || true)"
+                if [[ -n "${SDK_JSON}" ]]; then
+                  CAND_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("Version","0"))' "${SDK_JSON}")"
+                  if [[ "${CAND_VER%%.*}" -ge 17 ]]; then
+                    SELECTED="${app}"
+                    break
+                  fi
+                fi
+              fi
+            done
+            if [[ -n "${SELECTED}" ]]; then
+              echo "Selecting ${SELECTED}/Contents/Developer"
+              sudo xcode-select -s "${SELECTED}/Contents/Developer"
+            fi
+          fi
           xcodebuild -version
           ls -la /Applications/Xcode*.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/ || true
           SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)"
@@ -79,11 +123,10 @@ jobs:
           echo "Active iPhoneOS SDK: ${SDK_VER:-missing} (${SDK_PATH:-none})"
           echo "::endgroup::"
           if [[ -z "${SDK_PATH}" || -z "${SDK_VER}" || ! -f "${SDK_PATH}/SDKSettings.json" ]]; then
-            echo "::error::Preinstalled iPhoneOS.sdk is missing on this macos-15 runner."
+            echo "::error::Preinstalled iPhoneOS.sdk is missing on this macOS runner."
             exit 1
           fi
-          SDK_MAJOR="${SDK_VER%%.*}"
-          if [[ "${SDK_MAJOR}" -lt 17 ]]; then
+          if [[ "${SDK_VER%%.*}" -lt 17 ]]; then
             echo "::error::iPhoneOS SDK ${SDK_VER} is too old; xnu-12377.121.6 requires iPhoneOS 17 or later."
             exit 1
           fi
@@ -104,7 +147,7 @@ jobs:
           echo "ccache: $(command -v ccache)"
           echo "unifdef: $(command -v unifdef)"
 
-      - name: Restore ccache and open-source build cache
+      - name: Restore ccache and git checkout cache
         if: ${{ !inputs.clean_cache }}
         uses: actions/cache@v4
         with:
@@ -112,35 +155,10 @@ jobs:
             ${{ runner.temp }}/ccache
             ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/.git
             ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/k27/xnu/.git
-          key: zhiyu-kernel-macos15-${{ runner.arch }}-xnu-12377.121.6-${{ hashFiles('tools/build-kernel-ci.py') }}
+          key: zhiyu-kernel-macos-${{ runner.arch }}-${{ env.XNU_REF }}-${{ hashFiles('tools/build-kernel-ci.py', 'patches/platform/*.patch') }}
           restore-keys: |
-            zhiyu-kernel-macos15-${{ runner.arch }}-xnu-12377.121.6-
-
-      - name: Fetch open-source patch series if refs/ is absent
-        env:
-          PATCHES_REPO_URL: ${{ secrets.PATCHES_REPO_URL }}
-          PATCHES_REF: ${{ secrets.PATCHES_REF }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -f "${PATCHES_DIR}/series" ]]; then
-            echo "Found local patch series at ${PATCHES_DIR}/series"
-            exit 0
-          fi
-          if [[ -n "${PATCHES_REPO_URL}" ]]; then
-            TMP_REF="${RUNNER_TEMP}/erhai-ref"
-            rm -rf "${TMP_REF}"
-            git init -q "${TMP_REF}"
-            git -C "${TMP_REF}" remote add origin "${PATCHES_REPO_URL}"
-            REF_TARGET="${PATCHES_REF:-HEAD}"
-            git -C "${TMP_REF}" fetch -q --depth 1 origin "${REF_TARGET}"
-            git -C "${TMP_REF}" checkout -q FETCH_HEAD
-            echo "PATCHES_DIR=${TMP_REF}/kernel/patches/xnu-12377.121.6" >> "$GITHUB_ENV"
-            echo "LOCK_FILE=${TMP_REF}/pins/kernel-build.lock.toml" >> "$GITHUB_ENV"
-          else
-            echo "::error::Missing ${PATCHES_DIR}/series (refs/ is gitignored). Set secrets.PATCHES_REPO_URL (and optional PATCHES_REF) or vendor the open-source patch series."
-            exit 1
-          fi
+            zhiyu-kernel-macos-${{ runner.arch }}-${{ env.XNU_REF }}-
+            zhiyu-kernel-macos-${{ runner.arch }}-
 
       - name: Validate KDK source availability
         env:
@@ -149,12 +167,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          EFFECTIVE_URL="${INPUT_KDK_URL:-${SECRET_KDK_URL}}"
-          if [[ -z "${EFFECTIVE_URL}" ]]; then
-            echo "::error::No KDK URL provided. Configure repository secret KDK_URL (and optional KDK_SHA256 / KDK_AUTH_HEADER) or pass kdk_url in workflow_dispatch."
+          if [[ -z "${INPUT_KDK_URL:-${SECRET_KDK_URL}}" ]]; then
+            echo "::error::No KDK URL provided. Configure repository secret KDK_URL (and optional KDK_SHA256 / KDK_AUTH_HEADER) or pass kdk_url."
             exit 1
           fi
-          echo "KDK source configured (value masked; DMG is extracted to runner temp and deleted immediately after header extraction)."
+          echo "KDK source configured (value masked; DMG is extracted to runner temp and deleted immediately afterward)."
 
       - name: Build and verify kernel.macho (native macOS)
         env:
@@ -166,15 +183,16 @@ jobs:
           set -euo pipefail
           mkdir -p "${OUTPUT_DIR}" "${CCACHE_DIR}"
           python3 tools/build-kernel-ci.py \
+            --mode macos \
             --version "${{ steps.meta.outputs.version }}" \
+            --xnu-ref "${XNU_REF}" \
             --work-dir "${WORK_DIR}" \
             --output-dir "${OUTPUT_DIR}" \
-            --patches-dir "${PATCHES_DIR}" \
-            --lock-file "${LOCK_FILE}" \
+            --platform-patches-dir "${PLATFORM_PATCHES_DIR}" \
             --sdam-offset 0x60 \
             2>&1 | tee "${OUTPUT_DIR}/build.log"
 
-      - name: Clean temporary KDK headers and build scratch
+      - name: Clean temporary KDK headers
         if: always()
         shell: bash
         run: |
@@ -195,7 +213,6 @@ jobs:
             fi
             cp "${OUTPUT_DIR}/${f}" "${STAGE}/${f}"
           done
-          echo "Allowlisted assets:"
           ls -lh "${STAGE}"
           (cd "${STAGE}" && shasum -a 256 -c kernel.macho.sha256)
 
@@ -221,3 +238,224 @@ jobs:
             ${{ runner.temp }}/release-assets/kernel.macho.sha256
             ${{ runner.temp }}/release-assets/kernel-manifest.json
             ${{ runner.temp }}/release-assets/build.log
+
+  build-linux:
+    name: Build kernel.macho (${{ inputs.runner }}, cross-compile)
+    if: ${{ github.event_name == 'workflow_dispatch' && startsWith(inputs.runner, 'ubuntu-') }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+
+    env:
+      OUTPUT_DIR: ${{ github.workspace }}/out/ci-kernel
+      CCACHE_MAXSIZE: 2G
+      XNU_REF: ${{ inputs.xnu_ref || 'zhiyu-12377.121.6' }}
+      PLATFORM_PATCHES_DIR: ${{ github.workspace }}/patches/platform
+      LIBTAPI_COMMIT: 2a5705470a92691520fa2ff589482ea6c4039740
+      LIBDISPATCH_COMMIT: 75d416fbffb9ef05e94559d193917ffb007c6f0d
+      CCTOOLS_COMMIT: 7c795a0577400813459beed403ac1399197cd9a5
+      BOOTSTRAP_CMDS_COMMIT: f337e600741638896fb6056ce87c6479f74b89a3
+      OPENSTEP_URL: https://files.pythonhosted.org/packages/b5/29/c8212e5b3f7e0f164b425e19f0b58780751d744773805dc35c5b16487a30/openstep_parser-2.0.3-py3-none-any.whl
+      OPENSTEP_SHA256: f219954501e92ced2d3589781201786a930e9a8738128f193b4a425bbee517be
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize runner temp paths
+        shell: bash
+        run: |
+          echo "WORK_DIR=${RUNNER_TEMP}/zhiyu-kernel-work" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=${RUNNER_TEMP}/ccache" >> "$GITHUB_ENV"
+          echo "APPLE_TC_DIR=${RUNNER_TEMP}/apple-toolchain" >> "$GITHUB_ENV"
+
+      - name: Validate KDK and iPhoneOS SDK secrets
+        env:
+          EFFECTIVE_KDK: ${{ inputs.kdk_url || secrets.KDK_URL }}
+          EFFECTIVE_SDK: ${{ inputs.ios_sdk_url || secrets.IOS_SDK_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${EFFECTIVE_KDK}" ]]; then
+            echo "::error::No KDK URL provided. Configure secrets.KDK_URL or pass kdk_url."
+            exit 1
+          fi
+          if [[ -z "${EFFECTIVE_SDK}" ]]; then
+            echo "::error::Linux cross-compile requires an iPhoneOS 17+ SDK archive URL via secrets.IOS_SDK_URL (or ios_sdk_url input) because Ubuntu runners do not include Xcode."
+            exit 1
+          fi
+          echo "KDK and iPhoneOS SDK URLs configured (values masked; extracted to runner temp and deleted afterward)."
+
+      - name: Install host build dependencies and LLVM 21
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            autoconf automake bison build-essential ca-certificates ccache cmake cpio curl \
+            dpkg-dev file flex git gnupg libbsd-dev libmd-dev libtool lsb-release m4 \
+            ninja-build p7zip-full patch pax pkg-config python3 tcsh unifdef uuid-dev \
+            xz-utils zlib1g-dev zstd
+          if ! apt-cache show clang-21 >/dev/null 2>&1; then
+            CODENAME="$(lsb_release -cs)"
+            curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/apt.llvm.org.gpg
+            echo "deb http://apt.llvm.org/${CODENAME}/ llvm-toolchain-${CODENAME}-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list
+            sudo apt-get update -qq
+          fi
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            clang-21 llvm-21 llvm-21-dev lld-21
+          /usr/lib/llvm-21/bin/clang --version
+          dpkg-architecture -qDEB_HOST_MULTIARCH
+
+      - name: Restore Apple cross-toolchain cache
+        if: ${{ !inputs.clean_cache }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/apple-toolchain
+          key: apple-tc-${{ runner.os }}-${{ runner.arch }}-${{ env.LIBTAPI_COMMIT }}-${{ env.LIBDISPATCH_COMMIT }}-${{ env.CCTOOLS_COMMIT }}-${{ env.BOOTSTRAP_CMDS_COMMIT }}
+
+      - name: Build open-source Apple cross-toolchain (no rcodesign/rustup)
+        shell: bash
+        run: |
+          set -euo pipefail
+          TC="${APPLE_TC_DIR}"
+          if [[ -x "${TC}/bin/aarch64-apple-darwin-ld" && -x "${TC}/bin/mig" && -f "${TC}/cctools-dev/lib/libmacho.a" ]]; then
+            echo "Reusing cached Apple cross-toolchain at ${TC}"
+            exit 0
+          fi
+          JOBS="$(nproc)"
+          SRC="${RUNNER_TEMP}/tc-src"
+          rm -rf "${SRC}" "${TC}"
+          mkdir -p "${SRC}" "${TC}/bin" "${TC}/cctools-dev/lib" "${TC}/python-deps"
+          fetch() {
+            git init -q "$1"
+            git -C "$1" remote add origin "$2"
+            git -C "$1" fetch -q --depth 1 origin "$3"
+            git -C "$1" checkout -q FETCH_HEAD
+          }
+
+          fetch "${SRC}/apple-libtapi" https://github.com/tpoechtrager/apple-libtapi.git "${LIBTAPI_COMMIT}"
+          cmake -G Ninja -S "${SRC}/apple-libtapi/src/llvm" -B "${SRC}/build-tapi" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=/usr/lib/llvm-21/bin/clang \
+            -DCMAKE_CXX_COMPILER=/usr/lib/llvm-21/bin/clang++ \
+            -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_TARGETS_TO_BUILD=AArch64 -DLLVM_ENABLE_PROJECTS="tapi;clang" \
+            -DCMAKE_INSTALL_PREFIX="${TC}" \
+            -DTAPI_REPOSITORY_STRING=1600.0.11.8 -DTAPI_FULL_VERSION=1600.0.11.8
+          ninja -C "${SRC}/build-tapi" -j"${JOBS}" clangBasic vt_gen
+          ninja -C "${SRC}/build-tapi" -j"${JOBS}" libtapi
+          ninja -C "${SRC}/build-tapi" -j"${JOBS}" install-libtapi install-tapi-headers
+          rm -rf "${SRC}/apple-libtapi" "${SRC}/build-tapi"
+
+          fetch "${SRC}/apple-libdispatch" https://github.com/tpoechtrager/apple-libdispatch.git "${LIBDISPATCH_COMMIT}"
+          cmake -G Ninja -S "${SRC}/apple-libdispatch" -B "${SRC}/build-dispatch" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=/usr/lib/llvm-21/bin/clang \
+            -DCMAKE_CXX_COMPILER=/usr/lib/llvm-21/bin/clang++ \
+            -DCMAKE_INSTALL_PREFIX="${TC}" -DENABLE_TESTING=OFF
+          ninja -C "${SRC}/build-dispatch" -j"${JOBS}" install
+
+          fetch "${SRC}/cctools-port" https://github.com/tpoechtrager/cctools-port.git "${CCTOOLS_COMMIT}"
+          mkdir -p "${SRC}/build-cctools"
+          (
+            cd "${SRC}/build-cctools"
+            "${SRC}/cctools-port/cctools/configure" \
+              --prefix="${TC}" --target=aarch64-apple-darwin \
+              --with-libtapi="${TC}" --with-libdispatch="${TC}" \
+              --with-libblocksruntime="${TC}" \
+              --with-llvm-config=/usr/lib/llvm-21/bin/llvm-config \
+              CC=/usr/lib/llvm-21/bin/clang CXX=/usr/lib/llvm-21/bin/clang++
+            make -j"${JOBS}"
+            make install
+          )
+          cp -a "${SRC}/cctools-port/cctools/include" "${TC}/cctools-dev/include"
+          cp -a "${SRC}/build-cctools/libmacho/.libs/libmacho.a" "${TC}/cctools-dev/lib/"
+          cp -a "${SRC}/build-cctools/libstuff/.libs/libstuff.a" "${TC}/cctools-dev/lib/"
+
+          fetch "${SRC}/bootstrap_cmds" https://github.com/markmentovai/bootstrap_cmds.git "${BOOTSTRAP_CMDS_COMMIT}"
+          (
+            cd "${SRC}/bootstrap_cmds"
+            autoreconf --install
+            ./configure --prefix="${TC}"
+            make -j"${JOBS}"
+            make install
+          )
+
+          curl -sSfL -o "${SRC}/openstep_parser.whl" "${OPENSTEP_URL}"
+          echo "${OPENSTEP_SHA256}  ${SRC}/openstep_parser.whl" | sha256sum -c -
+          python3 -c "import zipfile; zipfile.ZipFile('${SRC}/openstep_parser.whl').extractall('${TC}/python-deps')"
+          rm -rf "${SRC}"
+
+      - name: Restore ccache and git checkout cache
+        if: ${{ !inputs.clean_cache }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/ccache
+            ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/.git
+            ${{ runner.temp }}/zhiyu-kernel-work/macOS-DroidVM/k27/xnu/.git
+          key: zhiyu-kernel-linux-${{ runner.arch }}-${{ env.XNU_REF }}-${{ hashFiles('tools/build-kernel-ci.py', 'patches/platform/*.patch') }}
+          restore-keys: |
+            zhiyu-kernel-linux-${{ runner.arch }}-${{ env.XNU_REF }}-
+            zhiyu-kernel-linux-${{ runner.arch }}-
+
+      - name: Build and verify kernel.macho (Linux cross-compile)
+        env:
+          KDK_URL: ${{ inputs.kdk_url || secrets.KDK_URL }}
+          KDK_SHA256: ${{ secrets.KDK_SHA256 }}
+          KDK_AUTH_HEADER: ${{ secrets.KDK_AUTH_HEADER }}
+          IOS_SDK_URL: ${{ inputs.ios_sdk_url || secrets.IOS_SDK_URL }}
+          IOS_SDK_SHA256: ${{ secrets.IOS_SDK_SHA256 }}
+          IOS_SDK_AUTH_HEADER: ${{ secrets.IOS_SDK_AUTH_HEADER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "${APPLE_TC_DIR}/lib" | sudo tee /etc/ld.so.conf.d/apple-toolchain.conf >/dev/null
+          sudo ldconfig
+          mkdir -p "${OUTPUT_DIR}" "${CCACHE_DIR}"
+          python3 tools/build-kernel-ci.py \
+            --mode linux \
+            --version "${{ inputs.version || '26C62' }}" \
+            --xnu-ref "${XNU_REF}" \
+            --work-dir "${WORK_DIR}" \
+            --output-dir "${OUTPUT_DIR}" \
+            --platform-patches-dir "${PLATFORM_PATCHES_DIR}" \
+            --apple-toolchain-dir "${APPLE_TC_DIR}" \
+            --sdam-offset 0x60 \
+            2>&1 | tee "${OUTPUT_DIR}/build.log"
+
+      - name: Clean temporary KDK headers and iPhoneOS SDK
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${WORK_DIR}/out/x12377/kdk" "${WORK_DIR}/toolchains/linux/iPhoneOS.sdk" "${WORK_DIR}/toolchains/linux/ios-sdk-src" "${RUNNER_TEMP}/kdk" "${RUNNER_TEMP}/zhiyu-kdk"* "${RUNNER_TEMP}/zhiyu-sdk"* || true
+
+      - name: Prepare allowlisted release directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="${RUNNER_TEMP}/release-assets"
+          rm -rf "${STAGE}"
+          mkdir -p "${STAGE}"
+          for f in kernel.macho kernel.macho.sha256 kernel-manifest.json build.log; do
+            if [[ ! -f "${OUTPUT_DIR}/${f}" ]]; then
+              echo "::error::Expected output missing: ${OUTPUT_DIR}/${f}"
+              exit 1
+            fi
+            cp "${OUTPUT_DIR}/${f}" "${STAGE}/${f}"
+          done
+          ls -lh "${STAGE}"
+          (cd "${STAGE}" && sha256sum -c kernel.macho.sha256)
+
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyu-kernel-${{ inputs.version || '26C62' }}-${{ runner.arch }}
+          path: |
+            ${{ runner.temp }}/release-assets/kernel.macho
+            ${{ runner.temp }}/release-assets/kernel.macho.sha256
+            ${{ runner.temp }}/release-assets/kernel-manifest.json
+            ${{ runner.temp }}/release-assets/build.log
+          if-no-files-found: error
+          retention-days: 30
