@@ -763,9 +763,10 @@ def compile_platform_object(
         index += 1
     command += [
         "-Wall", "-Wextra", "-Werror",
+        "-Wno-unknown-warning-option",
         "-Wno-unused-parameter", "-Wno-c99-designator",
         "-Wno-reorder-init-list", "-Wno-deprecated-enum-enum-conversion",
-        "-Wno-unnecessary-virtual-specifier", "-Wno-missing-designated-field-initializers",
+        "-Wno-missing-designated-field-initializers",
     ]
     env = dict(os.environ, CCC_OVERRIDE_OPTIONS="+-Wno-error=missing-designated-field-initializers")
     result = subprocess.run(command, cwd=record["directory"], capture_output=True, text=True, env=env)
@@ -984,9 +985,8 @@ def run_native_xnu_make(
     x_cflags = (
         f"{arm64e_flags} -DXNU_SOURCE_CORECRYPTO14=0 -DXNU_SOURCE_PTHREAD=0 "
         f"-DXNU_NATIVE_PAN=1 -DXNU_ARM_DT_PLATFORM={arm_dt_platform} -DXNU_ARMCPU={armcpu} "
-        "-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers "
-        "-Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override "
-        "-Wno-ms-bitfield-padding"
+        "-Wno-unknown-warning-option -Wno-reserved-identifier -Wno-pre-c11-compat "
+        "-Wno-missing-designated-field-initializers -Wno-ms-bitfield-padding"
     )
     if extra_cflags:
         x_cflags = f"{x_cflags} {extra_cflags}"
