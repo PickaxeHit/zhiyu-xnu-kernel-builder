@@ -1745,16 +1745,6 @@ def build_zhiyu_touch(board_path: Path) -> Path:
     )
     src = replace_exact(
         src,
-        'OSString *newManufacturerString() const override { return OSString::withCString("OnePlus"); }\n'
-        '    OSString *newProductString() const override { return OSString::withCString("NT36536 Touch Screen"); }\n'
-        '    OSString *newSerialNumberString() const override { return OSString::withCString("ZhiyuTouchScreen"); }',
-        'OSString *newManufacturerString() const override { return OSString::withCString("Lenovo"); }\n'
-        '    OSString *newProductString() const override { return OSString::withCString("NT36526E Touch Screen"); }\n'
-        '    OSString *newSerialNumberString() const override { return OSString::withCString("ZhiyuTouchScreen"); }',
-        "Touch Lenovo strings",
-    )
-    src = replace_exact(
-        src,
         'OSString *newProductString() const override{return OSString::withCString("NT36536 Active Pen");}',
         'OSString *newManufacturerString() const override{return OSString::withCString("Lenovo");}\n'
         '    OSString *newProductString() const override{return OSString::withCString("NT36526E Active Pen");}',
@@ -1947,14 +1937,7 @@ def build_zhiyu_audio_stack(board: dict) -> tuple[Path, Path, Path]:
     out_cpp = (out_dir / "ZhiyuAudioOutput.cpp").read_text()
     gen_out_cpp = write_text_if_changed(gen / "ZhiyuAudioOutput.cpp", out_cpp)
 
-    dev_cpp = (ar_dir / "Sm8750AudioDevice.cpp").read_text()
-    dev_cpp = replace_exact(
-        dev_cpp,
-        'e->setProperty("device manufacturer", "OnePlus");',
-        'e->setProperty("device manufacturer", "Lenovo");',
-        "Sm8750AudioDevice.cpp Lenovo manufacturer",
-    )
-    gen_dev_cpp = write_text_if_changed(gen / "Sm8750AudioDevice.cpp", dev_cpp)
+    gen_dev_cpp = write_text_if_changed(gen / "Sm8750AudioDevice.cpp", (ar_dir / "Sm8750AudioDevice.cpp").read_text())
 
     out_spec = json.loads((out_dir / "ZhiyuAudioOutput.json").read_text())
     out_spec["name"] = "ZhiyuAudioOutput"
@@ -2058,16 +2041,7 @@ def build_zhiyu_power() -> Path:
     )
     gen_bm_c = write_text_if_changed(gen / "BatteryBattmgr.c", bm_c)
 
-    ps_cpp = (power_dir / "PowerSource.cpp").read_text()
-    ps_cpp = replace_exact(
-        ps_cpp,
-        '        OSString *device = OSString::withCString("oplus-battmgr");\n'
-        '        OSString *manufacturer = OSString::withCString("OnePlus");',
-        '        OSString *device = OSString::withCString("zhiyu-battmgr");\n'
-        '        OSString *manufacturer = OSString::withCString("Lenovo");',
-        "PowerSource.cpp Lenovo battery branding",
-    )
-    gen_ps_cpp = write_text_if_changed(gen / "PowerSource.cpp", ps_cpp)
+    gen_ps_cpp = write_text_if_changed(gen / "PowerSource.cpp", (power_dir / "PowerSource.cpp").read_text())
 
     gen_smc_cpp = write_text_if_changed(gen / "AppleSMCBridge.cpp", (power_dir / "AppleSMCBridge.cpp").read_text())
 

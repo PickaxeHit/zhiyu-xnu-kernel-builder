@@ -166,8 +166,8 @@ public:
         chargeReason(zhiyupower::notChargingReason(p, view));
         setAtWarnLevel(r.warn);
         setAtCriticalLevel(r.critical);
-        OSString *device = OSString::withCString("oplus-battmgr");
-        OSString *manufacturer = OSString::withCString("OnePlus");
+        OSString *device = OSString::withCString("zhiyu-battmgr");
+        OSString *manufacturer = OSString::withCString("Lenovo");
         property("DeviceName", device); property("Manufacturer", manufacturer);
         if (packSerial) property("Serial", packSerial);
         OSSafeReleaseNULL(device); OSSafeReleaseNULL(manufacturer);

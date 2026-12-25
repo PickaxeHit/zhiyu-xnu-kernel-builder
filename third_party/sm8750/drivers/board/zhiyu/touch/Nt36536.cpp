@@ -154,8 +154,8 @@ public:
         return *d ? kIOReturnSuccess : kIOReturnNoMemory;
     }
     OSString *newTransportString() const override { return OSString::withCString("SPI"); }
-    OSString *newManufacturerString() const override { return OSString::withCString("OnePlus"); }
-    OSString *newProductString() const override { return OSString::withCString("NT36536 Touch Screen"); }
+    OSString *newManufacturerString() const override { return OSString::withCString("Lenovo"); }
+    OSString *newProductString() const override { return OSString::withCString("NT36526E Touch Screen"); }
     OSString *newSerialNumberString() const override { return OSString::withCString("ZhiyuTouchScreen"); }
     OSNumber *newVendorIDNumber() const override { return OSNumber::withNumber(kScreenVendorId, 32); }
     OSNumber *newProductIDNumber() const override { return OSNumber::withNumber(kScreenProductId, 32); }
