@@ -601,6 +601,13 @@ def extract_kdk_headers(dmg: Path, output: Path, sha256_expected: str | None = N
                 if not count:
                     raise RuntimeError(f"{payload}: none of {prefixes} found")
                 print(f"[kdk] Extracted {count} headers from {payload}", flush=True)
+    # Log only non-proprietary metadata (relative paths, sizes, symbol presence) for CI diagnosis.
+    for hdr in sorted(p for p in output.rglob("*") if p.is_file() and not p.name.startswith(".")):
+        rel = hdr.relative_to(output)
+        raw = hdr.read_bytes()
+        flags = [sym for sym in ("CEContext_t", "TrustCache_t", "TCReturn_t", "kUUIDSize", "TCType_t") if sym.encode() in raw]
+        flag_str = f" symbols={','.join(flags)}" if flags else ""
+        print(f"[kdk]   {rel} ({len(raw)} B){flag_str}", flush=True)
     (output / ".kdk-headers").write_text(f"{','.join(KDK_HEADER_MODULES)}\n")
 
 
@@ -930,6 +937,17 @@ def _dump_log_tail(log_path: Path, max_lines: int = 80) -> None:
         r"(?:\bfatal error:|\berror:|Undefined symbols|\bld:|\bclang: error:|\*\*\* \[)",
         re.IGNORECASE,
     )
+    fatal_matches: list[str] = []
+    for idx, line in enumerate(lines):
+        if "fatal error:" in line.lower() or "file not found" in line.lower():
+            fatal_matches.append(f"{idx + 1}: {line}")
+            if len(fatal_matches) >= 40:
+                break
+    if fatal_matches:
+        print(f"--- fatal/missing lines in {log_path} ({len(fatal_matches)} shown) ---", file=sys.stderr, flush=True)
+        for m in fatal_matches:
+            print(m, file=sys.stderr, flush=True)
+        print(f"--- end fatal/missing lines ---", file=sys.stderr, flush=True)
     matches: list[str] = []
     seen_idx: set[int] = set()
     for idx, line in enumerate(lines):
