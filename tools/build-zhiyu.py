@@ -3583,7 +3583,7 @@ def main() -> None:
         "--addon", str(addon),
         "--cmdline", cmdline_v2,
         "--compress-kernel", "lz4",
-        "--mode", "v2-ram",
+        "--mode", "appended",
         "-o", str(v2_img),
     ], check=True)
     print(f"Boot image ready (zero-flash): {v2_img} ({v2_img.stat().st_size / 1048576:.2f} MiB)")
