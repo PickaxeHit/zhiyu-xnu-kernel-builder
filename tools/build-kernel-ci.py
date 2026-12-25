@@ -1189,6 +1189,8 @@ def checkout_git_ref(dest: Path, url: str, ref: str) -> str:
         head = git_head_sha(dest)
         if is_sha and head.lower() == ref.lower():
             print(f"[git] Reusing {dest} at pinned commit {ref}", flush=True)
+            run("git", "-C", dest, "checkout", "-q", "-f", "HEAD")
+            run("git", "-C", dest, "clean", "-fdq")
             return head
     else:
         dest.mkdir(parents=True, exist_ok=True)
