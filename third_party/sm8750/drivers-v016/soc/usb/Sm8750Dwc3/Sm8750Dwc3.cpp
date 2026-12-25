@@ -596,8 +596,8 @@ void peek(uint64_t pa, uint64_t count)
 }
 
 // ABL boots the installed OS after a reset unless the PMIC restart reason says otherwise: byte 0x48 of the SID 0 SDAM
-// (PPID 0x071), bits 1-7 (2 = bootloader), bit 0 kept. The same SPMI arbiter v7 access as k27 0057's erhai-reset-to, here
-// for one reset on request, so an installed system (no erhai-reset-to) can be sent to ABL fastboot from the Mac.
+// (PPID 0x071), bits 1-7 (2 = bootloader), bit 0 kept. The same SPMI arbiter v7 access as k27 0057's zhiyu-reset-to, here
+// for one reset on request, so an installed system (no zhiyu-reset-to) can be sent to ABL fastboot from the Mac.
 int setRestartReason(uint8_t reason)
 {
   constexpr uint64_t kCore = 0x0C400000, kCnfg = 0x0C42D000, kObsv = 0x0C440000, kChnl = 0x0C500000;
@@ -662,7 +662,7 @@ void execute(const char *line)
             "  poke PA V      write V at PA (needs sm8750-usb-poke=1)\n"
             "  args           kernel boot arguments\n"
             "  uptime         time since boot\n"
-            "  reset          restart through PSCI (with erhai-reset-to, back to ABL fastboot)\n"
+            "  reset          restart through PSCI (with zhiyu-reset-to, back to ABL fastboot)\n"
             "  reset fastboot restart into ABL fastboot (sets the PMIC restart reason first)\n"
             "  panic          panic on purpose\n");
   } else if (word(s, "log")) {

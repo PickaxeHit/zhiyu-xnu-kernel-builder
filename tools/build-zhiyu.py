@@ -3590,7 +3590,7 @@ def main() -> None:
 
     if not args.v2_only:
         cmdline_standalone = " ".join(
-            a for a in board["boot"]["m3_kernel_args"] if a != "erhai-reset-to=bootloader"
+            a for a in board["boot"]["m3_kernel_args"] if a != "zhiyu-reset-to=bootloader"
         )
         boot_v4_img = OUT / "zhiyu-boot-v4.img"
         subprocess.run([

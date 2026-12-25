@@ -448,9 +448,9 @@ void shim_main(uint64_t fdt_pa, uint64_t image_base)
     fb_log_line("Entering XNU at EL1...");
     fb_banner(0xFF2EA043); /* green handoff bar */
 
-    /* Clear bootloader restart reason on standalone boots (no erhai-reset-to=bootloader)
+    /* Clear bootloader restart reason on standalone boots (no zhiyu-reset-to=bootloader)
      * so normal macOS restarts boot back into macOS instead of dropping to fastboot. */
-    if (!cstr_contains(bundle->command_line, "erhai-reset-to=bootloader")) {
+    if (!cstr_contains(bundle->command_line, "zhiyu-reset-to=bootloader")) {
         int clr_rc = sm8750_set_restart_reason(0U);
         fb_log_kv("sdam_clear_rc", (uint64_t)(int64_t)clr_rc);
     }

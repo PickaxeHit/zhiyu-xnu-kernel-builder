@@ -83,8 +83,8 @@ m1_kernel_args = [
     "sm8750-usb-net-txflow=1",
     "sm8750-gpu=0",
     "native-ufs-root=1",
-    "erhai-reset-to=bootloader",
-    "erhai-reset-after=30",
+    "zhiyu-reset-to=bootloader",
+    "zhiyu-reset-after=30",
 ]
 
 # M2 desktop bring-up kernel command line (boots APFS System+Data+Project with GOP display).
@@ -116,7 +116,7 @@ m2_kernel_args = [
     "native-gop-display-builtin=1",
     "native-gop-display-shot=1",
     "project-image=1",
-    "erhai-reset-to=bootloader",
+    "zhiyu-reset-to=bootloader",
 ]
 
 # M3 expanded SM8750 SoC drivers bring-up: M2 + WCN7860 Wi-Fi 7 + WCN7860 Bluetooth +
@@ -168,7 +168,7 @@ m3_kernel_args = [
     "sm8750-sensors=4",
     "sm8750-sensors-rotate=2",
     "sm8750-sensors-accel-batch=200",
-    "erhai-reset-to=bootloader",
+    "zhiyu-reset-to=bootloader",
 ]
 
 [desktop]
