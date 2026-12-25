@@ -576,17 +576,6 @@ def build_zhiyu_display_and_dpu(board_path: Path, board: dict, base_kc: Path) ->
     write_text_if_changed(gen / "ZhiyuTouchClient.h", touch_client)
 
     bl_client = (DRIVERS / "common/include/ZhiyuBacklightClient.h").read_text()
-    bl_client = replace_exact(
-        bl_client,
-        'constexpr const char *kServiceClass = "ErhaiBacklight";',
-        'constexpr const char *kServiceClass = "ZhiyuBacklight";',
-        "ZhiyuBacklightClient.h service class",
-    )
-    bl_client = (
-        bl_client.replace('"ErhaiBacklightNits"', '"ZhiyuBacklightNits"')
-        .replace('"ErhaiBacklightDisplay"', '"ZhiyuBacklightDisplay"')
-        .replace('"ErhaiBacklightStep"', '"ZhiyuBacklightStep"')
-    )
     write_text_if_changed(gen / "ZhiyuBacklightClient.h", bl_client)
 
     # 3. GopShot.h for 3504x2190 (from in-repo drivers/display/DisplayShot.h)

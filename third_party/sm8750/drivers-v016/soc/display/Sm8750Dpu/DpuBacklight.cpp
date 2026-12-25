@@ -28,11 +28,11 @@ Sm8750DcsBacklight *gBacklight;
 
 IOReturn Sm8750DcsBacklight::callPlatformFunction(const OSSymbol *name, bool wait, void *p1, void *p2, void *p3, void *p4)
 {
-  if (name && name->isEqualTo("ErhaiBacklightNits")) {
+  if (name && name->isEqualTo("ZhiyuBacklightNits")) {
     const int32_t nits = int32_t(uintptr_t(p1));
     return nits < 0 ? kIOReturnBadArgument : panelLight(false, levelOf(uint32_t(nits)), false);
   }
-  if (name && name->isEqualTo("ErhaiBacklightDisplay")) return panelLight(true, p1 != nullptr, p4 != nullptr);
+  if (name && name->isEqualTo("ZhiyuBacklightDisplay")) return panelLight(true, p1 != nullptr, p4 != nullptr);
   return IOService::callPlatformFunction(name, wait, p1, p2, p3, p4);
 }
 

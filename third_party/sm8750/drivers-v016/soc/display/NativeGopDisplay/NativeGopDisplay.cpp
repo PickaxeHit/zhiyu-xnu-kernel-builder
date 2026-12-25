@@ -2180,7 +2180,7 @@ void NativeGopDisplay::swapBrightness(const uint8_t *rec)
             return;
         fBacklight = backlight;
     }
-    const IOReturn r = fBacklight->callPlatformFunction("ErhaiBacklightNits", false, reinterpret_cast<void *>(uintptr_t(uint32_t(fixed))),
+    const IOReturn r = fBacklight->callPlatformFunction("ZhiyuBacklightNits", false, reinterpret_cast<void *>(uintptr_t(uint32_t(fixed))),
                                                         nullptr, nullptr, nullptr);
     if (r == kIOReturnSuccess) {
         fSwapNitsLast = fixed;
@@ -2208,7 +2208,7 @@ void NativeGopDisplay::backlightCallout(bool on)
         fBacklight = backlight;
     }
     const uintptr_t system = at<uint32_t>(this, kSystemPowerState), api = at<uint32_t>(this, kAPIPowerState);
-    fBacklight->callPlatformFunction("ErhaiBacklightDisplay", false, reinterpret_cast<void *>(uintptr_t(on)),
+    fBacklight->callPlatformFunction("ZhiyuBacklightDisplay", false, reinterpret_cast<void *>(uintptr_t(on)),
                                      reinterpret_cast<void *>(system), reinterpret_cast<void *>(api), nullptr);
 }
 

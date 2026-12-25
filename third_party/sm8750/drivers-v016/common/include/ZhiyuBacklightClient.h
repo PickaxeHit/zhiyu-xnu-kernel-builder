@@ -27,9 +27,9 @@
 
 namespace erhaibacklight {
 
-constexpr const char *kFunctionDisplay = "ErhaiBacklightDisplay";
-constexpr const char *kFunctionStep = "ErhaiBacklightStep";
-constexpr const char *kFunctionAmbient = "ErhaiBacklightAmbient";   // = sm8750rotate::kFunctionAmbient (AmbientBacklight.h)
+constexpr const char *kFunctionDisplay = "ZhiyuBacklightDisplay";
+constexpr const char *kFunctionStep = "ZhiyuBacklightStep";
+constexpr const char *kFunctionAmbient = "ZhiyuBacklightAmbient";   // = sm8750rotate::kFunctionAmbient (AmbientBacklight.h)
 // Sm8750Sensors' level 4 properties (sensors.md section 5) the automatic mode reads.
 constexpr const char *kSensorsTargetProperty = "sm8750-sensors-light-target", *kSensorsSeqProperty = "sm8750-sensors-seq",
                      *kSensorsLuxProperty = "sm8750-sensors-lux";
@@ -91,7 +91,7 @@ inline IOService *service()
 {
   static IOService *volatile found = nullptr;
   if (IOService *s = found) return s;
-  OSDictionary *matching = IOService::nameMatching(SM8750_BACKLIGHT_SERVICE);
+  OSDictionary *matching = IOService::serviceMatching("ZhiyuBacklight");
   IOService *s = matching ? IOService::copyMatchingService(matching) : nullptr;
   OSSafeReleaseNULL(matching);
   if (s && !__sync_bool_compare_and_swap(&found, nullptr, s)) s->release();
