@@ -46,6 +46,18 @@ XNU_COMMIT = "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
 BUILDER_URL = "https://github.com/Droid-VM/macOS-DroidVM.git"
 BUILDER_COMMIT = "854aac22da246ae8ddacf253e19ad9b04c37d2dd"
 
+# Pinned open-source header/support repos from macOS-DroidVM configs/env.lock.json.
+AVAILABILITY_URL = "https://github.com/apple-oss-distributions/AvailabilityVersions.git"
+AVAILABILITY_COMMIT = "149b1777f3e8c2133042d8e188f72e3adf6a7110"
+LIBPLATFORM_URL = "https://github.com/apple-oss-distributions/libplatform.git"
+LIBPLATFORM_COMMIT = "b7ed7cf5cf7dd12b98672435db2225a860f199d8"
+LIBDISPATCH_URL = "https://github.com/apple-oss-distributions/libdispatch.git"
+LIBDISPATCH_COMMIT = "701f4d1a24ae9c6863901bbbb22624b7d1b87321"
+ARMCPU_URL = "https://github.com/UniXNU/ArmCpu.git"
+ARMCPU_COMMIT = "1951cc8444b340d7d8879e9418220cf29eb711d7"
+ARMDTPLATFORM_URL = "https://github.com/UniXNU/ArmDTPlatform.git"
+ARMDTPLATFORM_COMMIT = "0d544705c2e89725caabc0542bb96bc8febd8c70"
+
 XNU_ARCH = "arm64e"
 XNU_CONFIG = "DEVELOPMENT_ARM64_BCM2837"
 DEPLOYMENT_TARGET_FLAGS = "-miphoneos-version-min=26.0 -DXNU_TARGET_OS_OSX"
@@ -707,7 +719,7 @@ def compile_platform_object(
     obj_name: str = "native-obj",
 ) -> None:
     """Compile a single platform driver object using the kernel's C++ recipe (native macOS)."""
-    x_dir = work / "out/x12377"
+    x_dir = work / "macOS-DroidVM/out/x12377"
     tree = x_dir / "build/xnu" / obj_name / XNU_CONFIG
     cpo_path = tree / "iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
     record = json.JSONDecoder().raw_decode(cpo_path.read_text())[0]
@@ -906,6 +918,306 @@ def write_native_gunyah_mk_macos(
     return out_mk
 
 
+def _dump_log_tail(log_path: Path, max_lines: int = 120) -> None:
+    if not log_path.is_file():
+        return
+    try:
+        lines = log_path.read_text(errors="replace").splitlines()
+    except OSError:
+        return
+    tail = lines[-max_lines:]
+    print(f"--- tail of {log_path} ({len(tail)}/{len(lines)} lines) ---", file=sys.stderr, flush=True)
+    for line in tail:
+        print(line, file=sys.stderr, flush=True)
+    print(f"--- end tail of {log_path} ---", file=sys.stderr, flush=True)
+
+
+def run_native_xnu_make(
+    *,
+    builder_x: Path,
+    xnu_tree: Path,
+    staged_sdk: Path,
+    fakeroot: Path,
+    kdk_root: Path,
+    gunyah_mk: Path,
+    target: str,
+    obj_name: str,
+    jobs: str,
+    extra_env: dict[str, str],
+    log_path: Path,
+    arm_dt_platform: str = "1",
+    armcpu: str = "1",
+    deployment_flags: str = DEPLOYMENT_TARGET_FLAGS,
+    extra_cflags: str = "",
+    ld_archives: str = "",
+    archive_deps: str = "",
+) -> subprocess.CompletedProcess[str]:
+    """Invoke XNU make directly on native macOS without sourcing upstream Linux env.sh/build-kernel.sh."""
+    ios_clang = _find_macos_tool("clang", sdk="iphoneos")
+    ios_clangxx = _find_macos_tool("clang++", sdk="iphoneos")
+    if not ios_clang or not ios_clangxx:
+        raise RuntimeError("Missing native iPhoneOS clang/clang++ from Xcode")
+
+    build_xnu = builder_x / "build/xnu"
+    objroot = build_xnu / f"{obj_name}-obj"
+    symroot = build_xnu / f"{obj_name}-sym"
+    dstroot = build_xnu / f"{obj_name}-dst"
+    objdir = objroot / XNU_CONFIG
+
+    # Match upstream build-kernel.sh: make does not track per-object feature flags.
+    for rel in (
+        "osfmk/DEVELOPMENT/start.o",
+        "osfmk/DEVELOPMENT/machine_routines.o",
+        "pexpert/DEVELOPMENT/pe_init.o",
+        "osfmk/DEVELOPMENT/startup.o",
+        "osfmk/DEVELOPMENT/copyio.o",
+        "osfmk/DEVELOPMENT/pcb.o",
+        "osfmk/DEVELOPMENT/platform_tests.o",
+        "iokit/DEVELOPMENT/KernelConfigTables.cpo",
+        "osfmk/DEVELOPMENT/prng_random.o",
+        "pexpert/DEVELOPMENT/pe_serial.o",
+        "osfmk/DEVELOPMENT/rtclock.o",
+    ):
+        (objdir / rel).unlink(missing_ok=True)
+
+    arm64e_flags = "-D__PTRAUTH_INTRINSICS__=1 -fptrauth-function-pointer-type-discrimination"
+    x_cflags = (
+        f"{arm64e_flags} -DXNU_SOURCE_CORECRYPTO14=0 -DXNU_SOURCE_PTHREAD=0 "
+        f"-DXNU_NATIVE_PAN=1 -DXNU_ARM_DT_PLATFORM={arm_dt_platform} -DXNU_ARMCPU={armcpu} "
+        "-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers "
+        "-Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override "
+        "-Wno-ms-bitfield-padding"
+    )
+    if extra_cflags:
+        x_cflags = f"{x_cflags} {extra_cflags}"
+
+    env = dict(os.environ)
+    env.update(extra_env)
+    env.update(
+        SDKROOT=str(staged_sdk),
+        KERNEL_SDKROOT=str(fakeroot),
+        GUNYAH_APPLE_TARGET=f"{XNU_ARCH}-apple-ios26.0",
+        GUNYAH_LINUX="1",
+        GUNYAH_LINUX_MAKEFILE=str(gunyah_mk),
+        GUNYAH_LINUX_CC=ios_clang,
+        GUNYAH_LINUX_CXX=ios_clangxx,
+        GUNYAH_LINUX_C_SUPPORT="0",
+    )
+
+    cmd = [
+        "make",
+        "-C", str(xnu_tree),
+        target,
+        f"SDKROOT={staged_sdk}",
+        "ARCH_CONFIGS=ARM64",
+        "MACHINE_CONFIGS=BCM2837",
+        "KERNEL_CONFIGS=DEVELOPMENT",
+        f"KDKROOT={kdk_root}",
+        f"CFLAGS_EXTRA={x_cflags}",
+        "start.o_SFLAGS_ADD=-DXNU_NATIVE_ARCH_TIMER=1",
+        "machine_routines.o_CFLAGS_ADD=-DXNU_VIRTUAL_TIMER_ONLY=0",
+        "pe_init.o_CFLAGS_ADD=-DXNU_DT_PANIC_REGION=1",
+        "startup.o_CFLAGS_ADD=-DXNU_NATIVE_TRUST_CACHE=1",
+        "copyio.o_CFLAGS_ADD=-march=armv8.1-a",
+        "pcb.o_CFLAGS_ADD=-march=armv8.1-a",
+        "platform_tests.o_CFLAGS_ADD=-march=armv8.1-a",
+        f"ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG={XNU_ARCH}",
+        "LARGE_MEMORY_DEFINE=-UARM_LARGE_MEMORY",
+        "ARM64_LINK_ADDR=0xfffffff007004000",
+        "ARM64_PLKSEG_ADDR=0xfffffff004004000",
+        f"DEPLOYMENT_TARGET_FLAGS={deployment_flags}",
+        "DEPLOYMENT_LINKER_FLAGS=-Wl,-ios_version_min,26.0",
+        "RC_DARWIN_KERNEL_VERSION=25.5.0",
+        "RC_ProjectSourceVersion=12377.121.6",
+        "BUILD_LTO=0",
+        "BOUND_CHECKS=0",
+        "BUILD_WERROR=0",
+        f"MAKEJOBS=-j{jobs}",
+        "-k",
+        f"OBJROOT={objroot}",
+        f"SYMROOT={symroot}",
+        f"DSTROOT={dstroot}",
+    ]
+    if ld_archives:
+        cmd += [
+            f"LD_KERNEL_ARCHIVES={ld_archives}",
+            f"XNU_EXTERNAL_KERNEL_ARCHIVES={archive_deps}",
+        ]
+
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("w") as stream:
+        return subprocess.run(cmd, cwd=builder_x, env=env, stdout=stream, stderr=subprocess.STDOUT, text=True)
+
+
+def build_fakeroot_macos(
+    *,
+    builder_dir: Path,
+    builder_x: Path,
+    xnu_tree: Path,
+    staged_sdk: Path,
+    kdk_root: Path,
+    gunyah_mk: Path,
+    jobs: str,
+    logs_dir: Path,
+) -> Path:
+    """Build out/x12377/fakeroot (AvailabilityVersions, libplatform, libdispatch headers, installhdrs, libfirehose_kernel.a)."""
+    fakeroot = builder_x / "fakeroot"
+    firehose_lib = fakeroot / f"usr/local/lib/kernel-{XNU_ARCH}/libfirehose_kernel.a"
+    avail_hdr = staged_sdk / "usr/include/AvailabilityVersions.h"
+    avail_pl = staged_sdk / "usr/local/libexec/availability.pl"
+    if firehose_lib.is_file() and avail_hdr.is_file() and avail_pl.is_file():
+        print(f"[fakeroot] Reusing existing {fakeroot}", flush=True)
+        return fakeroot
+
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    avail_src = builder_x / "refer-AvailabilityVersions"
+    libplat_src = builder_x / "refer-libplatform"
+    libdisp_src = builder_x / "refer-libdispatch"
+    checkout_pinned_git(avail_src, AVAILABILITY_URL, AVAILABILITY_COMMIT)
+    checkout_pinned_git(libplat_src, LIBPLATFORM_URL, LIBPLATFORM_COMMIT)
+    checkout_pinned_git(libdisp_src, LIBDISPATCH_URL, LIBDISPATCH_COMMIT)
+
+    # 1. AvailabilityVersions -> fakeroot and writable staged_sdk overlay.
+    cmake_bin = _find_macos_tool("cmake") or "cmake"
+    ninja_bin = _find_macos_tool("ninja") or "ninja"
+    avail_log = logs_dir / "availability.log"
+    print("[fakeroot] Installing AvailabilityVersions ...", flush=True)
+    with avail_log.open("w") as stream:
+        res = subprocess.run(
+            [
+                "make", "-C", str(avail_src), "install", f"-j{jobs}",
+                f"OBJROOT={builder_x / 'build/availability'}",
+                f"SYMROOT={builder_x / 'build/availability'}",
+                f"DSTROOT={fakeroot}",
+                f"CMAKE={cmake_bin}",
+                f"NINJA={ninja_bin}",
+            ],
+            cwd=builder_x,
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    if res.returncode != 0:
+        _dump_log_tail(avail_log)
+        raise RuntimeError(f"AvailabilityVersions install failed; see {avail_log}")
+
+    for rel in ("usr/local/libexec/availability.pl", "usr/include/AvailabilityVersions.h"):
+        dst = staged_sdk / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(fakeroot / rel, dst)
+
+    # 2. libplatform headers.
+    for src_rel, dst_rel in (
+        ("include", "usr/local/include"),
+        ("private", "usr/local/include"),
+        ("private/platform", "System/Library/Frameworks/Kernel.framework/Versions/A/PrivateHeaders/platform"),
+    ):
+        src_dir = libplat_src / src_rel
+        if src_dir.is_dir():
+            shutil.copytree(src_dir, fakeroot / dst_rel, dirs_exist_ok=True, symlinks=True)
+
+    # 3. libdispatch kernel headers via unifdef.
+    unifdef_bin = _find_macos_tool("unifdef") or "unifdef"
+    os_headers = fakeroot / "usr/local/include/os"
+    os_headers.mkdir(parents=True, exist_ok=True)
+    for header in (libdisp_src / "os").glob("*.h"):
+        result = subprocess.run(
+            [
+                unifdef_bin, "-DKERNEL=1", "-DOS_FIREHOSE_SPI=1",
+                "-DOS_VOUCHER_ACTIVITY_SPI_TYPES=1", "-UOS_VOUCHER_ACTIVITY_SPI",
+                str(header),
+            ],
+            capture_output=True,
+        )
+        if result.returncode not in (0, 1):
+            raise RuntimeError(f"unifdef failed on {header}: {result.stderr.decode(errors='replace')}")
+        (os_headers / header.name).write_bytes(result.stdout)
+
+    (fakeroot / "AppleInternal").mkdir(parents=True, exist_ok=True)
+
+    # 4. XNU installhdrs using k27/iig pre-generated outputs.
+    iig_dir = builder_dir / "k27/iig"
+    hdrs_obj = builder_x / "build/xnu/hdrs-obj"
+    if iig_dir.is_dir():
+        for source in iig_dir.rglob("*"):
+            if source.is_file():
+                target = hdrs_obj / source.relative_to(iig_dir)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(source, target)
+
+    installhdrs_log = logs_dir / "installhdrs.log"
+    print("[fakeroot] Running XNU installhdrs ...", flush=True)
+    res = run_native_xnu_make(
+        builder_x=builder_x,
+        xnu_tree=xnu_tree,
+        staged_sdk=staged_sdk,
+        fakeroot=fakeroot,
+        kdk_root=kdk_root,
+        gunyah_mk=gunyah_mk,
+        target="installhdrs",
+        obj_name="hdrs",
+        jobs=jobs,
+        extra_env={"CCC_OVERRIDE_OPTIONS": "+-Wno-error=missing-designated-field-initializers"},
+        log_path=installhdrs_log,
+        arm_dt_platform="0",
+        armcpu="0",
+    )
+    if res.returncode != 0:
+        _dump_log_tail(installhdrs_log)
+        raise RuntimeError(f"XNU installhdrs failed; see {installhdrs_log}")
+    run("cp", "-a", f"{builder_x / 'build/xnu/hdrs-dst'}/.", str(fakeroot))
+
+    # 5. Build libfirehose_kernel.a natively for arm64e.
+    ios_clang = _find_macos_tool("clang", sdk="iphoneos")
+    ar_bin = _find_macos_tool("ar")
+    res_dir = subprocess.run(
+        [ios_clang, "-print-resource-dir"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    k_fw = fakeroot / "System/Library/Frameworks/Kernel.framework/Versions/A"
+    fh_obj_dir = builder_x / f"build/firehose-{XNU_ARCH}"
+    fh_obj_dir.mkdir(parents=True, exist_ok=True)
+    firehose_lib.parent.mkdir(parents=True, exist_ok=True)
+    fh_obj = fh_obj_dir / "firehose_buffer.o"
+    fh_log = logs_dir / "firehose.log"
+    print(f"[fakeroot] Building {firehose_lib.name} ({XNU_ARCH}) ...", flush=True)
+    with fh_log.open("w") as stream:
+        res = subprocess.run(
+            [
+                ios_clang,
+                "-target", f"{XNU_ARCH}-apple-ios26.0",
+                "-isysroot", str(staged_sdk),
+                "-ffreestanding", "-nostdinc", "-fno-stack-protector",
+                "-mno-implicit-float", "-fblocks", "-O2", "-std=gnu11",
+                "-DKERNEL=1", "-DDISPATCH_USE_DTRACE=0",
+                "-DOS_ATOMIC_CONFIG_MEMORY_ORDER_DEPENDENCY=1",
+                "-DOS_ATOMIC_CONFIG_STARVATION_FREE_ONLY=0",
+                "-D__PTRAUTH_INTRINSICS__=1",
+                "-fptrauth-function-pointer-type-discrimination",
+                "-Wno-packed", "-Wno-deprecated-declarations",
+                "-I", str(libdisp_src),
+                "-I", str(k_fw / "PrivateHeaders"),
+                "-I", str(k_fw / "Headers"),
+                "-I", str(fakeroot / "usr/local/include/os"),
+                "-I", str(fakeroot / "usr/local/include/firehose"),
+                "-I", str(xnu_tree / "EXTERNAL_HEADERS"),
+                "-I", str(staged_sdk / "usr/include"),
+                "-I", f"{res_dir}/include",
+                "-c", str(libdisp_src / "src/firehose/firehose_buffer.c"),
+                "-o", str(fh_obj),
+            ],
+            cwd=builder_x,
+            stdout=stream,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    if res.returncode != 0:
+        _dump_log_tail(fh_log)
+        raise RuntimeError(f"libfirehose_kernel.a compile failed; see {fh_log}")
+    firehose_lib.unlink(missing_ok=True)
+    run(ar_bin, "rcs", firehose_lib, fh_obj)
+    return fakeroot
+
+
 def run_native_build(args: argparse.Namespace) -> None:
     segments, lock_source = load_mac17j_segments(args.lock_file)
     sdam_off, sdam_source = resolve_sdam_offset(args.board_toml, args.sdam_offset)
@@ -957,19 +1269,36 @@ def run_native_build(args: argparse.Namespace) -> None:
             "TrustedExecutionMonitor) can be extracted to a temporary directory."
         )
 
-    # 4. Clone/pin macOS-DroidVM builder and XNU source.
+    # 4. Clone/pin macOS-DroidVM builder, XNU source, and platform driver repos.
     builder_dir = work / "macOS-DroidVM"
+    builder_x = builder_dir / "out/x12377"
+    builder_x.mkdir(parents=True, exist_ok=True)
     checkout_pinned_git(builder_dir, BUILDER_URL, BUILDER_COMMIT)
 
     xnu_tree = builder_dir / "k27/xnu"
     checkout_pinned_git(xnu_tree, XNU_URL, XNU_COMMIT)
     apply_xnu_patch_series(xnu_tree, patches_dir)
 
-    # 5. Generate native macOS gunyah-linux.mk directly (skips macOS-DroidVM Linux setup-env.py:gunyah_mk()).
-    write_native_gunyah_mk_macos(builder_dir, xnu_tree, staged_sdk, sdk_info, pgo_stub)
+    un_dir = builder_x / "un"
+    checkout_pinned_git(un_dir / "drivers/ArmDTPlatform", ARMDTPLATFORM_URL, ARMDTPLATFORM_COMMIT)
+    checkout_pinned_git(un_dir / "drivers/ArmCpu", ARMCPU_URL, ARMCPU_COMMIT)
 
-    # 6. Apply ArmDTPlatform options patch (if upstream tree is present).
-    un_dir = builder_dir / "out/x12377/un"
+    # 5. Generate native macOS gunyah-linux.mk directly (skips macOS-DroidVM Linux setup-env.py:gunyah_mk()).
+    gunyah_mk = write_native_gunyah_mk_macos(builder_dir, xnu_tree, staged_sdk, sdk_info, pgo_stub)
+
+    # 6. Build fakeroot headers & libfirehose_kernel.a natively on macOS.
+    fakeroot = build_fakeroot_macos(
+        builder_dir=builder_dir,
+        builder_x=builder_x,
+        xnu_tree=xnu_tree,
+        staged_sdk=staged_sdk,
+        kdk_root=kdk_root,
+        gunyah_mk=gunyah_mk,
+        jobs=jobs,
+        logs_dir=output_dir,
+    )
+
+    # 7. Apply ArmDTPlatform options patch (if upstream tree is present).
     platform_dir = un_dir / "build/platform-12377-arm64e"
     armdt_patch = patches_dir / "platform/armdt-options.patch"
     if un_dir.is_dir() and armdt_patch.is_file():
@@ -987,51 +1316,48 @@ def run_native_build(args: argparse.Namespace) -> None:
                 if "ArmDTPlatform" in str(stale):
                     stale.unlink()
 
-    # 7. Configure native macOS XNU build environment (zhiyu identity, SM8750_SLEEP_SDAM_OFFSET=0x60).
-    obj = builder_dir / "out/x12377/build/xnu/native-obj"
+    # 8. Configure native macOS XNU build environment (zhiyu identity, SM8750_SLEEP_SDAM_OFFSET=0x60).
+    obj = builder_x / "build/xnu/native-obj"
     iig_dir = builder_dir / "k27/iig"
     if iig_dir.is_dir() and not obj.is_dir():
         shutil.copytree(iig_dir, obj, copy_function=shutil.copy)
 
-    firehose = builder_dir / "out/x12377/fakeroot/usr/local/lib/kernel-arm64e"
+    firehose = fakeroot / f"usr/local/lib/kernel-{XNU_ARCH}"
     linker = f"-Wl,-no_fixup_chains -Wl,-threaded_starts_section -Wl,-oso_prefix,{work}/ -L{firehose} -lfirehose_kernel"
-    build_env = dict(
-        os.environ,
-        SDKROOT=str(staged_sdk),
-        JOBS=jobs,
-        KERNEL_BUILDER=KERNEL_BUILDER,
-        KERNEL_BUILD_OBJROOT=f"zhiyu-macos-{args.version}/{XNU_VERSION}",
-        XNU_ARCH=XNU_ARCH,
-        XNU_OBJ="native",
-        XNU_ARM_DT_PLATFORM="1",
-        XNU_ARMCPU="1",
-        XNU_TREE="../k27/xnu",
-        KDK=str(kdk_root),
-        XNU_SOURCE_CORECRYPTO14="0",
-        CCC_OVERRIDE_OPTIONS="+-Wno-error=missing-designated-field-initializers",
-        XNU_DEPLOYMENT_TARGET_FLAGS=DEPLOYMENT_TARGET_FLAGS,
-        XNU_EXTRA_CFLAGS=cflags,
-        XNU_LD_ARCHIVES=linker,
-        XNU_KC_SEGADDRS=segaddrs,
-    )
-
-    build_sh = builder_dir / "k27/x12377/build-kernel.sh"
-    if not build_sh.is_file():
-        raise FileNotFoundError(f"Expected macOS-DroidVM build script missing: {build_sh}")
+    base_env = {
+        "KERNEL_BUILDER": KERNEL_BUILDER,
+        "KERNEL_BUILD_OBJROOT": f"zhiyu-macos-{args.version}/{XNU_VERSION}",
+        "CCC_OVERRIDE_OPTIONS": "+-Wno-error=missing-designated-field-initializers",
+        "XNU_KC_SEGADDRS": segaddrs,
+    }
 
     (obj / XNU_CONFIG / "version.c").unlink(missing_ok=True)
-    command = ["bash", str(build_sh)]
 
     # Bootstrap compile (generates IOPlatformExpert.cpo.json for platform archives).
     bootstrap_log = output_dir / "bootstrap.log"
     print("[build] Running XNU bootstrap compile ...", flush=True)
-    with bootstrap_log.open("w") as stream:
-        res = subprocess.run(command, cwd=builder_dir, env=build_env, stdout=stream, stderr=subprocess.STDOUT)
+    res = run_native_xnu_make(
+        builder_x=builder_x,
+        xnu_tree=xnu_tree,
+        staged_sdk=staged_sdk,
+        fakeroot=fakeroot,
+        kdk_root=kdk_root,
+        gunyah_mk=gunyah_mk,
+        target="build",
+        obj_name="native",
+        jobs=jobs,
+        extra_env=base_env,
+        log_path=bootstrap_log,
+        extra_cflags=cflags,
+        ld_archives=linker,
+    )
     cpo_json = obj / XNU_CONFIG / "iokit/DEVELOPMENT/IOPlatformExpert.cpo.json"
     if res.returncode and not cpo_json.is_file():
+        _dump_log_tail(bootstrap_log)
         raise RuntimeError(f"XNU bootstrap failed; see {bootstrap_log}")
 
-    # 8. Build libArmDTPlatform.a and libArmCpu.a using --platform-compile.
+    # 9. Build libArmDTPlatform.a and libArmCpu.a using --platform-compile and native macOS ar.
+    ar_bin = _find_macos_tool("ar")
     archives = [platform_dir / name / f"lib{name}.a" for name in ("ArmDTPlatform", "ArmCpu")]
     for name, script in (("ArmDTPlatform", "rtc"), ("ArmCpu", "cpu")):
         (platform_dir / name).mkdir(parents=True, exist_ok=True)
@@ -1042,6 +1368,7 @@ def run_native_build(args: argparse.Namespace) -> None:
         recipe = recipe.replace("--obj k27-obj", "--obj native-obj")
         self_cmd = f"{sys.executable} {Path(__file__).resolve()} --work-dir {work} --patches-dir {patches_dir} --platform-compile"
         recipe = recipe.replace("python3 scripts/build-native-kext.py", self_cmd)
+        recipe = recipe.replace("/usr/lib/llvm-21/bin/llvm-ar", ar_bin)
         if name == "ArmDTPlatform":
             power = builder_dir / "patches/drivers/ArmDTPlatform-power-hierarchy.patch"
             if power.is_file():
@@ -1051,23 +1378,36 @@ def run_native_build(args: argparse.Namespace) -> None:
         adapted = builder_dir / f"k27/build-native-{script}.sh"
         adapted.write_text(recipe)
         print(f"[platform] Building lib{name}.a ...", flush=True)
-        run("bash", adapted, cwd=builder_dir, env=build_env)
+        run("bash", adapted, cwd=builder_dir, env=dict(os.environ, **base_env))
 
-    # 9. Final link with -Wl,-force_load for both platform archives.
-    build_env.update(
-        XNU_LD_ARCHIVES=linker + "".join(f" -Wl,-force_load,{a}" for a in archives),
-        XNU_ARCHIVE_DEPS=" ".join(str(a) for a in archives),
-    )
+    # 10. Final link with -Wl,-force_load for both platform archives.
     kernel_log = output_dir / "kernel-link.log"
     print("[build] Running final XNU kernel link ...", flush=True)
-    with kernel_log.open("w") as stream:
-        run(*command, cwd=builder_dir, env=build_env, stdout=stream, stderr=subprocess.STDOUT)
+    res = run_native_xnu_make(
+        builder_x=builder_x,
+        xnu_tree=xnu_tree,
+        staged_sdk=staged_sdk,
+        fakeroot=fakeroot,
+        kdk_root=kdk_root,
+        gunyah_mk=gunyah_mk,
+        target="build",
+        obj_name="native",
+        jobs=jobs,
+        extra_env=base_env,
+        log_path=kernel_log,
+        extra_cflags=cflags,
+        ld_archives=linker + "".join(f" -Wl,-force_load,{a}" for a in archives),
+        archive_deps=" ".join(str(a) for a in archives),
+    )
+    if res.returncode != 0:
+        _dump_log_tail(kernel_log)
+        raise RuntimeError(f"Final XNU kernel link failed; see {kernel_log}")
 
     produced = obj / XNU_CONFIG / "mach.development.bcm2837.unstripped.noctf"
     kernel_out = output_dir / "kernel.macho"
     shutil.copyfile(produced, kernel_out)
 
-    # 10. Strict self-checks & manifest generation.
+    # 11. Strict self-checks & manifest generation.
     verify_result = verify_kernel_macho(kernel_out, segments)
     if not verify_result["ok"]:
         for err in verify_result["errors"]:
