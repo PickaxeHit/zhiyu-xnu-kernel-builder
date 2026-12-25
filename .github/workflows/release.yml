@@ -329,9 +329,9 @@ jobs:
           rm -f "${RUNNER_TEMP}/macos-sdk.tar.zst"
           ls -la .sources/macos-sdk/SDKSettings.json
 
-      - name: Cache native Apple cross-toolchain (libtapi + libdispatch + cctools-port + rcodesign)
+      - name: Restore native Apple cross-toolchain cache (libtapi + libdispatch + cctools-port + rcodesign)
         id: tc_cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: out/apple-toolchain
           key: zhiyu-apple-toolchain-v1-${{ hashFiles('tools/build-apple-toolchain.py') }}
@@ -342,6 +342,13 @@ jobs:
           set -euo pipefail
           CC=/usr/lib/llvm-21/bin/clang CXX=/usr/lib/llvm-21/bin/clang++ \
             python3 tools/build-apple-toolchain.py --prefix "${APPLE_TOOLCHAIN}"
+
+      - name: Save native Apple cross-toolchain cache immediately
+        if: steps.tc_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: out/apple-toolchain
+          key: zhiyu-apple-toolchain-v1-${{ hashFiles('tools/build-apple-toolchain.py') }}
 
       - name: Cache TurnipMetal Mesa store & LLVM 21.1.8 sources
         uses: actions/cache@v4
@@ -357,7 +364,8 @@ jobs:
       - name: Download CI kernel.macho from kernel job
         uses: actions/download-artifact@v4
         with:
-          name: zhiyu-kernel-${{ inputs.version || '26C62' }}
+          pattern: zhiyu-kernel-*
+          merge-multiple: true
           path: out/ci-kernel-26C62
 
       - name: Fetch ephemeral public Apple kernelcache base (deleted before upload)
@@ -468,7 +476,8 @@ jobs:
         if: needs.kernel.result == 'success'
         uses: actions/download-artifact@v4
         with:
-          name: zhiyu-kernel-${{ inputs.version || '26C62' }}
+          pattern: zhiyu-kernel-*
+          merge-multiple: true
           path: dist/out/ci-kernel-26C62
 
       - name: Download userland artifact (when built)
