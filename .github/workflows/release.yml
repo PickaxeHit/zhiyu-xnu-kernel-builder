@@ -66,7 +66,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  MACOS_SDK_CACHE_KEY: zhiyu-macos-sdk-v1-zstd
+  MACOS_SDK_CACHE_KEY: zhiyu-macos-sdk-26-v1-zstd
   MACOS_SDK_CACHE_PATH: .macos-sdk-cache
 
 jobs:
@@ -187,7 +187,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .macos-sdk-cache
-          key: zhiyu-macos-sdk-v1-zstd
+          key: zhiyu-macos-sdk-26-v1-zstd
           lookup-only: true
 
       - name: Decide whether macOS SDK extraction is needed
@@ -207,14 +207,14 @@ jobs:
           fi
 
   extract-macos-sdk:
-    name: Extract MacOSX.sdk to private cache (macos-15-intel)
+    name: Extract MacOSX 26.x SDK to private cache (macos-26)
     needs: check-macos-sdk-cache
     if: ${{ needs.check-macos-sdk-cache.outputs.need_extract == 'true' }}
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 15
 
     steps:
-      - name: Pack MacOSX.sdk into .macos-sdk-cache
+      - name: Pack MacOSX 26.x SDK into .macos-sdk-cache
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
@@ -225,10 +225,31 @@ jobs:
           if ! command -v zstd >/dev/null 2>&1; then
             brew install --force-bottle zstd
           fi
+          ACTIVE_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || true)"
+          if [[ "${ACTIVE_VER%%.*}" -lt 26 ]]; then
+            SELECTED=""
+            for app in $(ls -d /Applications/Xcode*.app 2>/dev/null | sort -Vr); do
+              if [[ -d "${app}/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs" ]]; then
+                SDK_JSON="${app}/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/SDKSettings.json"
+                if [[ -f "${SDK_JSON}" ]]; then
+                  CAND_VER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("Version","0"))' "${SDK_JSON}")"
+                  if [[ "${CAND_VER%%.*}" -ge 26 ]]; then
+                    SELECTED="${app}"
+                    break
+                  fi
+                fi
+              fi
+            done
+            if [[ -n "${SELECTED}" ]]; then
+              echo "Selecting ${SELECTED}/Contents/Developer"
+              sudo xcode-select -s "${SELECTED}/Contents/Developer"
+            fi
+          fi
           SDK_PATH="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)"
           SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || true)"
-          if [[ -z "${SDK_PATH}" || ! -f "${SDK_PATH}/SDKSettings.json" ]]; then
-            echo "::error::Preinstalled MacOSX.sdk is missing on macos-15-intel."
+          if [[ -z "${SDK_PATH}" || ! -f "${SDK_PATH}/SDKSettings.json" || "${SDK_VER%%.*}" -lt 26 ]]; then
+            ls -d /Applications/Xcode*.app || true
+            echo "::error::MacOSX 26.x SDK required for TurnipMetal Metal 4 APIs (got ${SDK_VER:-none})."
             exit 1
           fi
           SDK_REAL="$(cd "${SDK_PATH}" && pwd -P)"
@@ -242,7 +263,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .macos-sdk-cache
-          key: zhiyu-macos-sdk-v1-zstd
+          key: zhiyu-macos-sdk-26-v1-zstd
 
       - name: Clean temporary SDK archive
         if: always()
@@ -311,7 +332,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .macos-sdk-cache
-          key: zhiyu-macos-sdk-v1-zstd
+          key: zhiyu-macos-sdk-26-v1-zstd
           fail-on-cache-miss: true
 
       - name: Unpack MacOSX.sdk (from cache or MACOS_SDK_URL)
