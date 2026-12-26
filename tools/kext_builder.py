@@ -40,6 +40,8 @@ ZHIYU_COMMON_INCLUDES = (
 
 COMMON_BASE_FLAGS = (
     "-target", "arm64e-apple-macos15.0",
+    "-fptrauth-calls",
+    "-fptrauth-intrinsics",
     "-fptrauth-function-pointer-type-discrimination",
     "-fptrauth-auth-traps",
     "-nostdinc",
