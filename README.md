@@ -1,127 +1,129 @@
 # zhiyu-macos
 
-Self-contained native **macOS 27.3 (`26C62` / `mac17j`)** port, scripts, drivers, bare-metal bootloader (`shim/`), and unified GitHub Actions CI/Release builder for **Lenovo Xiaoxin Pad Pro GT 13** (`Lenovo TB378FC`, codename `zhiyu`, Qualcomm `SM8750P` / Adreno 830v1).
+简体中文 | [English](README-en.md)
 
-> **No proprietary binaries included**: This repository contains only open-source code, build scripts, and board configs. No Apple macOS binaries, KDK/SDK files, or Lenovo firmware are committed or redistributed.
+面向 **联想小新 Pad Pro GT 13**（`Lenovo TB378FC`，代号 `zhiyu`，高通 `SM8750P` / Adreno 830v1）的自包含原生 **macOS 27.3（`26C62` / `mac17j`）** 移植项目，包含驱动、裸机引导程序（`shim/`）、本地组装与刷机脚本，以及统一的 GitHub Actions CI/Release 构建流程。
 
-## Repository Layout
+> **不包含任何专有二进制文件**：本仓库仅包含开源代码、构建脚本与板级配置，不提交也不分发任何 Apple macOS 二进制、KDK/SDK 或联想固件。
 
-- `boards/zhiyu/` — TB378FC hardware config (`board.toml`, `zhiyu.dts`, `gop.toml`, `vendor-firmware.toml`)
-- `drivers/` — Lenovo `zhiyu`-specific drivers & host unit tests (backlight, touch, display/panel, audio, keyboard, persist MAC, BWMON)
-- `shim/` — Bare-metal AArch64 boot shim (`ZHYB` bundle loader, LZ4 decompression, SMEM identity derivation, ADT patching)
-- `tools/` — Local assembly, firmware extraction, kext/KC building, `TurnipMetal.bundle` builder, store packer/flasher, and kernel CI scripts
-  - `tools/extract-zuxos-fw.py` — Pure-Python + `debugfs` extractor for stock ZUXOS 9008 `image/` (`NON-HLOS.bin` + `super_7.img`)
-  - `tools/assemble-local.py` — One-command local preflight & boot image assembler
-  - `tools/build-zhiyu.py` — Compiles kexts, links `zhiyu-kc.bin`, packs `zhiyu-v2.img` (zero-flash) & `zhiyu-boot-v4.img` (standalone `boot_a`)
-  - `tools/build-rootfs.py` — Builds macOS 27.3 APFS system disk (`disk.img`), `project.img`, and `final.trustcache` (includes SecureToken fix)
-  - `tools/pack-macos-store.py` — Wraps raw `disk.img` into two-step `SHNGDATA` + `SHNGEXT1` sparse images (`macos-store.simg`, `macos-store-header.simg`), verifies headers/CRCs/seed, and safely flashes via slot `b` `fastbootd`
-  - `tools/build-turnip-metal.py` — Builds optimized `TurnipMetal.bundle`
-  - `tools/build-kernel-ci.py` — Open-source XNU kernel builder (used by CI)
-- `boot/`, `image/`, `kernel/config/`, `pins/`, `third_party/sm8750/` — Self-contained inlined open-source SM8750 dependencies (see [docs/PROVENANCE.md](docs/PROVENANCE.md))
-- `patches/platform/` — Platform kernel patches (`armcpu-spi-counts.patch`, `armdt-options.patch`)
-- `docs/` — [PORTING-LOG.md](docs/PORTING-LOG.md), [LOCAL-BUILD-ARCHITECTURE.md](docs/LOCAL-BUILD-ARCHITECTURE.md), [kernel-ci.md](docs/kernel-ci.md), [PROVENANCE.md](docs/PROVENANCE.md)
+## 仓库结构
 
-## Environment & System Requirements
+- `boards/zhiyu/` — TB378FC 硬件配置（`board.toml`、`zhiyu.dts`、`gop.toml`、`vendor-firmware.toml`）
+- `drivers/` — `zhiyu` 专属驱动与宿主机单元测试（背光、触控、显示/面板、音频、键盘、持久化 MAC、BWMON）
+- `shim/` — AArch64 裸机引导垫片（`ZHYB` bundle 加载、LZ4 解压、SMEM 身份推导、ADT 修补）
+- `tools/` — 本地组装、固件提取、kext/KC 构建、`TurnipMetal.bundle` 构建、系统盘封装/刷写与内核 CI 脚本
+  - `tools/extract-zuxos-fw.py` — 纯 Python + `debugfs` 提取原厂 ZUXOS 9008 `image/`（`NON-HLOS.bin` + `super_7.img`）
+  - `tools/assemble-local.py` — 一键本地预检与启动镜像组装
+  - `tools/build-zhiyu.py` — 编译 kext、链接 `zhiyu-kc.bin`、打包 `zhiyu-v2.img`（免刷测试）与 `zhiyu-boot-v4.img`（独立 `boot_a`）
+  - `tools/build-rootfs.py` — 构建 macOS 27.3 APFS 系统盘（`disk.img`）、`project.img` 与 `final.trustcache`（包含 SecureToken 修复）
+  - `tools/pack-macos-store.py` — 将裸 `disk.img` 封装为两阶段 `SHNGDATA` + `SHNGEXT1` 稀疏镜像（`macos-store.simg`、`macos-store-header.simg`），校验头部/CRC/seed，并经由槽位 `b` 的 `fastbootd` 安全刷写
+  - `tools/build-turnip-metal.py` — 构建优化版 `TurnipMetal.bundle`
+  - `tools/build-kernel-ci.py` — 开源 XNU 内核构建器（供 CI 使用）
+- `boot/`、`image/`、`kernel/config/`、`pins/`、`third_party/sm8750/` — 自包含内联的开源 SM8750 依赖（见 [docs/PROVENANCE.md](docs/PROVENANCE.md)）
+- `patches/platform/` — 平台内核补丁（`armcpu-spi-counts.patch`、`armdt-options.patch`）
+- `docs/` — [PORTING-LOG.md](docs/PORTING-LOG.md)、[LOCAL-BUILD-ARCHITECTURE.md](docs/LOCAL-BUILD-ARCHITECTURE.md)、[kernel-ci.md](docs/kernel-ci.md)、[PROVENANCE.md](docs/PROVENANCE.md)
 
-### Host Machine (Zero-Compile Assembly)
-- **OS:** Linux `x86_64` with KVM (`/dev/kvm`) recommended for faster APFS image assembly.
-- **Disk space:** At least **120 GB free** recommended (64 GiB raw `disk.img`, ~21 GiB sparse `macos-store.simg`, plus cached firmware/release artifacts).
-- **Packages:** `python3`, `debugfs` (`e2fsprogs`), `liblzfse1`, `dpkg`, `qemu-system-x86_64`, `busybox-static`, `fastboot` (Android platform-tools), and a USB serial tool for console logs (`pyserial`, `minicom`, or `screen`).
-  - Optional: `img2simg` (not needed for `tools/pack-macos-store.py`, which writes Android sparse images directly).
-  - **No local compiler, Xcode, SDK, KDK, XNU source tree, or Docker is needed** when using the CI release bundle.
-- **USB serial permissions:** `/dev/ttyACM*` is typically owned by `root:uucp` (`0660`) on Arch Linux (or `root:dialout` on Debian/Ubuntu); add your user to that group or read with `sudo`.
+## 环境与系统要求
 
-### Target Device
-- **Hardware:** Lenovo Xiaoxin Pad Pro GT 13 (`TB378FC`, `SM8750P`, 12 GB RAM / 256 GB UFS).
-- **Bootloader:** Unlocked (`fastboot` accessible).
-- **Inputs (provided by you, never committed):**
-  - Stock ZUXOS 9008 `image/` directory (`NON-HLOS.bin`, `super_7.img`, etc.).
-  - Release bundle `zhiyu-macos-<tag>.tar.zst` from GitHub Releases.
+### 宿主机（零编译本地组装）
+- **操作系统：** Linux `x86_64`，建议开启 KVM（`/dev/kvm`）以加速 APFS 镜像组装。
+- **磁盘空间：** 建议至少 **120 GB 可用空间**（64 GiB 裸 `disk.img`、约 21 GiB 稀疏 `macos-store.simg`，以及缓存的固件和 Release 构件）。
+- **依赖软件：** `python3`、`debugfs`（`e2fsprogs`）、`liblzfse1`、`dpkg`、`qemu-system-x86_64`、`busybox-static`、`fastboot`（Android platform-tools），以及用于查看串口日志的工具（`pyserial`、`minicom` 或 `screen`）。
+  - 可选：`img2simg`（使用 `tools/pack-macos-store.py` 时无需它，脚本会直接写出 Android 稀疏镜像）。
+  - 使用 CI Release 压缩包时，**无需本地编译器、Xcode、SDK、KDK、XNU 源码树或 Docker**。
+- **USB 串口权限：** `/dev/ttyACM*` 在 Arch Linux 上通常属于 `root:uucp`（`0660`），在 Debian/Ubuntu 上通常属于 `root:dialout`；请将当前用户加入对应用户组，或使用 `sudo` 读取。
 
-## Partition Requirements
+### 目标设备
+- **硬件：** 联想小新 Pad Pro GT 13（`TB378FC`，`SM8750P`，12 GB 内存 / 256 GB UFS）。
+- **Bootloader：** 已解锁（可正常进入 `fastboot`）。
+- **自备输入（切勿提交至仓库）：**
+  - 原厂 ZUXOS 9008 `image/` 目录（含 `NON-HLOS.bin`、`super_7.img` 等）。
+  - 从 GitHub Releases 下载的 `zhiyu-macos-<tag>.tar.zst`。
 
-| Partition | Role | Size Requirement | Notes |
+## 分区要求
+
+| 分区 | 作用 | 大小要求 | 说明 |
 | --- | --- | --- | --- |
-| `macos` | Self-contained `SHNGDATA` + `SHNGEXT1` system-disk overlay store | **≥ 64.002 GiB** (`16,777,729` × 4 KiB blocks minimum) | Formula: `1` header block + `ceil(pages / 32768)` bitmap blocks + `pages` data blocks. For a 64 GiB disk (`16,777,216` pages): `1 + 512 + 16,777,216 = 16,777,729` blocks. Verified working on **~100.01 GiB** (`0x19007FB000` / `26,216,443` blocks). |
-| `boot_a` | Standalone macOS boot image (`zhiyu-boot-v4.img`) | 96 MiB (AVB-signed boot-v4) | Active boot slot for macOS (`fastboot set_active a`). |
-| Slot `b` (`boot_b` / `recovery` / `fastbootd`) | **Keep intact** for userspace `fastbootd` flashing | Stock / untouched | **Always flash large `macos` sparse images through slot `b` `fastbootd`** (`is-userspace: yes`), because Lenovo's bootloader ABL fails/aborts on large sparse writes. |
+| `macos` | 自包含 `SHNGDATA` + `SHNGEXT1` 系统盘覆盖存储 | **≥ 64.002 GiB**（至少 `16,777,729` 个 4 KiB 块） | 计算公式：`1` 个头部块 + `ceil(pages / 32768)` 个位图块 + `pages` 个数据块。以 64 GiB 磁盘（`16,777,216` 页）为例：`1 + 512 + 16,777,216 = 16,777,729` 块。已验证在 **~100.01 GiB**（`0x19007FB000` / `26,216,443` 块）上正常工作。 |
+| `boot_a` | 独立 macOS 启动镜像（`zhiyu-boot-v4.img`） | 96 MiB（AVB 签名 boot-v4） | macOS 默认启动槽位（`fastboot set_active a`）。 |
+| 槽位 `b`（`boot_b` / `recovery` / `fastbootd`） | **保持完整**，用于进入用户态 `fastbootd` 刷写 | 原厂 / 不改动 | **请务必通过槽位 `b` 的 `fastbootd`（`is-userspace: yes`）刷写大体积 `macos` 稀疏镜像**，因为联想原厂 ABL 在写入大文件时会失败或崩溃。 |
 
-> **Important:** Do **not** flash raw `out/rootfs/disk.img` (or a plain `img2simg disk.img`) directly to `macos`. Under `data-persist=2`, `NativeRamBlock` requires a `SHNGDATA` v1 header plus a `SHNGEXT1` extension (`flags=5`: `SELF_CONTAINED | SYSTEM`) at block 0. Flashing a raw image leaves block 0 zeroed, causing `header 1` / volatile RAM-disk fallback where no root filesystem mounts and the GUI never starts.
+> **重要提示：** **不要**将裸 `out/rootfs/disk.img`（或直接用 `img2simg disk.img` 转出的稀疏镜像）刷入 `macos` 分区。在 `data-persist=2` 模式下，`NativeRamBlock` 要求块 0 包含合法的 `SHNGDATA` v1 头部和 `SHNGEXT1` 扩展（`flags=5`：`SELF_CONTAINED | SYSTEM`）。直接刷入裸镜像会导致块 0 全零，触发 `header 1` / 易失内存盘回退，系统无法挂载根文件系统，图形界面也不会启动。
 
-## Full Workflow
+## 完整操作流程
 
-### 1. Preflight & Zero-Compile Local Assembly
+### 1. 预检与零编译本地组装
 
-Download and extract the CI release bundle (`zhiyu-macos-<tag>.tar.zst`), which already contains `kernel.macho`, all 22 compiled kexts, `zhiyu-xnu-shim.bin`, minimal userland, `TurnipMetal.bundle`, and APFS host tools (`mkapfs`, `apfsck`, `macho-inventory`, `apfs.ko`).
+下载并解压 CI Release 包（`zhiyu-macos-<tag>.tar.zst`），其中已包含 `kernel.macho`、全部 22 个已编译 kext、`zhiyu-xnu-shim.bin`、最小用户态、`TurnipMetal.bundle` 以及 APFS 宿主机工具（`mkapfs`、`apfsck`、`macho-inventory`、`apfs.ko`）。
 
 ```bash
-# 1. Preflight check
+# 1. 预检
 python3 tools/assemble-local.py --check --fetch-apple \
   --images-dir /path/to/TB378_ZUXOS_2.0.10.252_Tool/image
 
-# 2. First full zero-compile assembly (add --no-proxy if bypassing HTTP proxy for Apple CDN)
+# 2. 首次完整零编译组装（如需绕过 HTTP 代理直连 Apple CDN，请加上 --no-proxy）
 python3 tools/assemble-local.py --fetch-apple --no-proxy \
   --user myuser --password '<your-password>' \
   --images-dir /path/to/TB378_ZUXOS_2.0.10.252_Tool/image
 
-# 3. Incremental update (reuses disk.img & firmware)
+# 3. 增量更新（复用已有 disk.img 与固件）
 python3 tools/assemble-local.py --skip-fw --skip-disk
 ```
 
-This outputs:
-- `out/zhiyu-v2.img` — zero-flash test image (`fastboot boot`)
-- `out/zhiyu-boot-v4.img` — standalone AVB-signed `boot_a` image
-- `out/rootfs/disk.img` — raw 64 GiB GPT/APFS system disk
+产物位于：
+- `out/zhiyu-v2.img` — 免刷测试镜像（`fastboot boot`）
+- `out/zhiyu-boot-v4.img` — 独立 AVB 签名 `boot_a` 启动镜像
+- `out/rootfs/disk.img` — 64 GiB 裸 GPT/APFS 系统盘
 
-### 2. Wrap `disk.img` into `SHNGDATA` + `SHNGEXT1` Sparse Store Images
+### 2. 将 `disk.img` 封装为 `SHNGDATA` + `SHNGEXT1` 稀疏镜像
 
-Build the two-step sparse store matching your tablet's `macos` partition size:
+按平板 `macos` 分区的实际大小生成两阶段稀疏镜像：
 
 ```bash
-# Option A: auto-query partition-size:macos from a connected device in fastboot/fastbootd
+# 方式 A：自动从已连接的 fastboot/fastbootd 设备读取 partition-size:macos
 python3 tools/pack-macos-store.py --query-fastboot
 
-# Option B: pass exact partition size explicitly (e.g. verified TB378FC size 0x19007FB000)
+# 方式 B：显式传入精确分区字节数（如已验证的 TB378FC 尺寸 0x19007FB000）
 python3 tools/pack-macos-store.py --partition-bytes 0x19007FB000
 ```
 
-This produces and verifies:
-- `out/rootfs/macos-store.simg` (~21 GiB) — zeroed block 0, presence bitmap, and all non-zero 4 KiB pages.
-- `out/rootfs/macos-store-header.simg` (~4 KiB) — block 0 with `SHNGDATA` v1 + `SHNGEXT1` (`flags=5`), seed hash, `present` count, and valid CRCs (`DONT_CARE` for the rest of the partition).
+脚本会生成并自动校验以下文件：
+- `out/rootfs/macos-store.simg`（约 21 GiB）— 全零块 0、存在位图，以及所有非零 4 KiB 数据页。
+- `out/rootfs/macos-store-header.simg`（约 4 KiB）— 包含 `SHNGDATA` v1 + `SHNGEXT1`（`flags=5`）、空 seed 哈希、`present` 计数的块 0，其余区域标记为 `DONT_CARE`。
 
-### 3. Flash via Slot `b` `fastbootd`
+### 3. 通过槽位 `b` 的 `fastbootd` 刷写
 
 ```bash
-# 1. Switch to slot b and enter userspace fastbootd
+# 1. 切换至槽位 b 并重启进入用户态 fastbootd
 fastboot set_active b
 fastboot reboot fastboot
 
-# 2. Verify fastbootd mode and slot
-fastboot getvar is-userspace    # must print: yes
-fastboot getvar current-slot    # must print: b
+# 2. 确认处于 fastbootd 模式与槽位 b
+fastboot getvar is-userspace    # 必须输出: yes
+fastboot getvar current-slot    # 必须输出: b
 
-# 3. Flash boot_a, store data, header commit (only on rc=0), then switch back to slot a and reboot
+# 3. 依次刷写 boot_a、macos 数据镜像与头部镜像（仅在数据刷写返回 0 后提交头部），完成后切回槽位 a 并重启
 python3 tools/pack-macos-store.py --verify-only --flash \
   --flash-boot out/zhiyu-boot-v4.img \
   --reboot-slot-a
 ```
 
-Expect `macos-store.simg` (~85 sparse chunks) to take roughly 10–11 minutes over USB; `macos-store-header.simg` finishes in < 1 second.
+`macos-store.simg`（约 85 个稀疏分块）通过 USB 刷写通常需要约 10–11 分钟；`macos-store-header.simg` 在 1 秒内完成。
 
-### 4. Serial Console Debugging (`/dev/ttyACM0`)
+### 4. `/dev/ttyACM0` 串口调试
 
-After rebooting into slot `a`, the tablet re-enumerates over USB within ~10–20 seconds as `1209:0001` (`Lenovo-Zhiyu`, `zhiyu macOS debug`), exposing:
-- `/dev/ttyACM0` — XNU kernel console (retains the boot log from `zhiyu-shim` onward).
-- `/dev/ttyACM1` — user pipe (active when booted with `sm8750-usb-shell=1`).
-- `/dev/ttyACM2` — auxiliary CDC ACM interface.
+切回槽位 `a` 重启后，平板约在 10–20 秒内重新枚举为 USB 设备 `1209:0001`（`Lenovo-Zhiyu`，`zhiyu macOS debug`），并暴露：
+- `/dev/ttyACM0` — XNU 内核调试控制台（保留自 `zhiyu-shim` 起的启动日志）。
+- `/dev/ttyACM1` — 用户态管道（使用 `sm8750-usb-shell=1` 启动参数时启用）。
+- `/dev/ttyACM2` — 辅助 CDC ACM 接口。
 
 ```bash
-# Quick check of USB enumeration and kernel console output (use sudo if not in uucp/dialout)
+# 检查 USB 枚举并抓取内核启动日志（若未加入 uucp/dialout 组请使用 sudo）
 lsusb | grep 1209:0001
 sudo cat /dev/ttyACM0 | tee /tmp/zhiyu-boot.log
 ```
 
-**Healthy boot markers to look for:**
+**正常启动的关键日志标记：**
 - `NativeRamBlock: self-contained store (made with seed <tag>, <N> pages written by the installer; this seed <tag>)`
 - `NativeRamBlock: Data store state 2 (...), header 0, ..., flags 5, generation 1, present <N>`
 - `Got boot device = .../Macintosh HD@1`
@@ -129,12 +131,12 @@ sudo cat /dev/ttyACM0 | tee /tmp/zhiyu-boot.log
 - `Sm8750Dpu: flip 1: 3504x2190 ... latched in ... (1 vsync interrupts)`
 - `ZHIYU-STATE ... WindowServer=1 loginwindow=1 ...`
 
-If you see `NativeRamBlock: the macos partition holds no system disk (header 1)` or `Data is volatile this boot (state 4, data-persist=2)`, `disk.img` was flashed raw without running `tools/pack-macos-store.py` (or the header step did not finish).
+如果日志出现 `NativeRamBlock: the macos partition holds no system disk (header 1)` 或 `Data is volatile this boot (state 4, data-persist=2)`，说明刷入的是未经过 `tools/pack-macos-store.py` 封装的裸 `disk.img`（或头部镜像未能成功提交）。
 
-## CI Workflows
+## CI 工作流
 
-- [`.github/workflows/release.yml`](.github/workflows/release.yml) — Unified zero-local-compile CI & release pipeline:
-  - Extracts `MacOSX.sdk` (`macos-15-intel`) and `iPhoneOS.sdk` (`build-kernel.yml`) **once** into private Actions cache; all heavy builds run on `ubuntu-latest` (zero Docker).
-  - Builds `zhiyu-xnu-shim.bin`, APFS host tools + `apfs-6.14.0-29-generic.ko`, `kernel.macho` (`PickaxeHit/xnu-zhiyu`), minimal userland, `TurnipMetal.bundle`, and all 22 kexts (portable relative paths).
-  - Packages everything into a single `zhiyu-macos-<tag>.tar.zst` + `sha256sums.txt` (zero Apple binaries included).
-- [`.github/workflows/build-kernel.yml`](.github/workflows/build-kernel.yml) — Reusable XNU kernel builder (see [docs/kernel-ci.md](docs/kernel-ci.md) for Secrets).
+- [`.github/workflows/release.yml`](.github/workflows/release.yml) — 统一的零本地编译 CI 与发布流水线：
+  - 仅提取一次 `MacOSX.sdk`（`macos-15-intel`）与 `iPhoneOS.sdk`（`build-kernel.yml`）至私有 Actions 缓存；其余重度构建全部运行于 `ubuntu-latest`（零 Docker）。
+  - 构建 `zhiyu-xnu-shim.bin`、APFS 宿主机工具 + `apfs-6.14.0-29-generic.ko`、`kernel.macho`（`PickaxeHit/xnu-zhiyu`）、最小用户态、`TurnipMetal.bundle` 以及全部 22 个 kext（使用可移植相对路径）。
+  - 将所有开源构件打包为单一 `zhiyu-macos-<tag>.tar.zst` + `sha256sums.txt`（不包含任何 Apple 二进制文件）。
+- [`.github/workflows/build-kernel.yml`](.github/workflows/build-kernel.yml) — 可复用的 XNU 内核构建工作流（Secrets 配置见 [docs/kernel-ci.md](docs/kernel-ci.md)）。
