@@ -410,12 +410,6 @@ jobs:
           set -euo pipefail
           python3 tools/build-userland.py --sdk .sources/macos-sdk --toolchain "${APPLE_TOOLCHAIN}"
 
-      - name: Cross-compile TurnipMetal.bundle (driver + Adreno compiler plug-in)
-        run: |
-          set -euo pipefail
-          python3 tools/build-turnip-metal.py --jobs "$(nproc)"
-          ls -la out/metal-build/build/graphics/TurnipMetal.bundle/Contents/MacOS/TurnipMetal
-
       - name: Cross-compile all 22 kexts (portable relative paths)
         run: |
           set -euo pipefail
@@ -425,6 +419,12 @@ jobs:
               --kernel out/ci-kernel-26C62/kernel.macho \
               --base-kc "${RUNNER_TEMP}/desktop_collection_26C62.bin"
           ls -lh out/kext-build/kexts/*.json
+
+      - name: Cross-compile TurnipMetal.bundle (driver + Adreno compiler plug-in)
+        run: |
+          set -euo pipefail
+          python3 tools/build-turnip-metal.py --jobs "$(nproc)"
+          ls -la out/metal-build/build/graphics/TurnipMetal.bundle/Contents/MacOS/TurnipMetal
 
       - name: Clean ephemeral Apple SDK, kernelcache & XNU source
         if: always()

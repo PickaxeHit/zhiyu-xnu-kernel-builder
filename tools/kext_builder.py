@@ -51,6 +51,7 @@ COMMON_BASE_FLAGS = (
     "-fno-strict-aliasing",
     "-fno-stack-protector",
     "-O2",
+    "-D__PTRAUTH_INTRINSICS__=1",
     "-DKERNEL",
     "-DAPPLE",
     "-DNeXT",
