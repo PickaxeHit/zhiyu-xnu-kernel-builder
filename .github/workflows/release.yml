@@ -542,6 +542,10 @@ jobs:
           cp -a VERSION README.md boards boot docs drivers image kernel patches pins shim third_party tools "${STAGE}/"
           mkdir -p "${STAGE}/out"
           cp -a dist/out/* "${STAGE}/out/"
+          chmod 0755 "${STAGE}/out/host-tools/mkapfs" "${STAGE}/out/host-tools/apfsck" "${STAGE}/out/host-tools/macho-inventory"
+          find "${STAGE}/out/userland-build/install/usr/local/libexec" -type f -exec chmod 0755 {} + 2>/dev/null || true
+          chmod 0755 "${STAGE}/out/metal-build/build/graphics/TurnipMetal.bundle/Contents/MacOS/TurnipMetal" \
+            "${STAGE}/out/metal-build/build/graphics/TurnipMetal.bundle/Contents/Resources/libAdrenoCompiler.dylib" 2>/dev/null || true
 
           find "${STAGE}" \( -name '__pycache__' -o -name '*.pyc' -o -name '.DS_Store' \) -exec rm -rf {} +
 
