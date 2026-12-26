@@ -290,7 +290,8 @@ jobs:
             ca-certificates curl gnupg lsb-release git cmake ninja-build meson ccache \
             autoconf automake libtool pkg-config libbsd-dev libssl-dev uuid-dev zlib1g-dev \
             libblocksruntime-dev liblzfse1 libedit-dev libxml2-dev \
-            python3 python3-cryptography python3-mako python3-yaml python3-pyelftools zstd xz-utils
+            glslang-tools bison flex \
+            python3 python3-cryptography python3-mako python3-yaml python3-pyelftools python3-packaging zstd xz-utils
           if ! apt-cache show clang-21 >/dev/null 2>&1; then
             CODENAME="$(lsb_release -cs)"
             curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/apt.llvm.org.gpg
