@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 """Wrap a raw macOS APFS disk image into a SHNGDATA + SHNGEXT1 system-disk store
-and optionally flash it safely via slot b fastbootd.
+and optionally flash it safely via userspace fastbootd on your working OS slot.
 
 Why two sparse images?
   NativeRamBlock (data-persist=2) expects block 0 of the `macos` partition to carry a
@@ -14,13 +14,12 @@ Why two sparse images?
   2. `macos-store-header.simg` commits block 0 only after step 1 succeeds (leaving
      the rest of the partition DONT_CARE).
 
-  Large sparse images should be flashed via userspace `fastbootd` (typically on
-  slot b) rather than Lenovo's bootloader ABL.
+  Large sparse images should be flashed via userspace `fastbootd` (booted from
+  whichever slot holds your working OS) rather than Lenovo's bootloader ABL.
 """
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import struct
 import subprocess
@@ -44,6 +43,13 @@ def parse_size(value: str) -> int:
     if text.lower().startswith("0x"):
         return int(text, 16)
     return int(text, 10)
+
+
+def validate_slot(slot: str, label: str) -> str:
+    s = slot.strip().lower()
+    if s not in ("a", "b"):
+        raise ValueError(f"{label} must be 'a' or 'b', got {slot!r}")
+    return s
 
 
 def fastboot_getvar(serial: str | None, var: str) -> str:
@@ -156,7 +162,8 @@ def flash_cmd(serial: str | None, args: list[str]) -> None:
 
 
 def do_flash(serial: str | None, store_simg: Path, header_simg: Path,
-             boot_img: Path | None, reboot_slot_a: bool, allow_slot: str | None) -> None:
+             boot_img: Path | None, working_slot: str | None,
+             macos_slot: str | None, reboot_macos: bool) -> None:
     if not store_simg.is_file():
         raise FileNotFoundError(f"Store image not found: {store_simg}")
     if not header_simg.is_file():
@@ -173,14 +180,28 @@ def do_flash(serial: str | None, store_simg: Path, header_simg: Path,
     if is_userspace != "yes":
         raise RuntimeError(
             "Device is NOT in userspace fastbootd (is-userspace != yes). "
-            "Switch to slot b and run 'fastboot reboot fastboot' first to avoid Lenovo ABL bugs."
+            "Boot into fastbootd from your working OS slot first to avoid Lenovo ABL bugs."
         )
-    expected_slot = allow_slot.lower() if allow_slot else "b"
-    if current_slot != expected_slot:
-        raise RuntimeError(
-            f"Device current-slot is '{current_slot}', expected '{expected_slot}'. "
-            "Pass --allow-slot to override explicitly."
-        )
+    if working_slot is not None:
+        ws = validate_slot(working_slot, "--working-slot")
+        if current_slot != ws:
+            raise RuntimeError(
+                f"Device current-slot is '{current_slot}', expected working slot '{ws}'."
+            )
+
+    target_slot: str | None = None
+    if macos_slot is not None:
+        target_slot = validate_slot(macos_slot, "--macos-slot")
+        if target_slot == current_slot:
+            raise RuntimeError(
+                f"--macos-slot '{target_slot}' matches the currently active fastbootd slot '{current_slot}'. "
+                "Refusing to overwrite your active working OS slot."
+            )
+
+    if boot_img is not None and target_slot is None:
+        raise RuntimeError("--flash-boot requires --macos-slot (a or b) so the active OS slot is not overwritten.")
+    if reboot_macos and target_slot is None:
+        raise RuntimeError("--reboot-macos requires --macos-slot (a or b).")
 
     info = verify_header_image(header_simg, expected_partition_bytes=part_bytes)
     required_bytes = (1 + system_disk.bitmap_blocks(info["pages"]) + info["pages"]) * PAGE
@@ -192,7 +213,7 @@ def do_flash(serial: str | None, store_simg: Path, header_simg: Path,
     if boot_img is not None:
         if not boot_img.is_file():
             raise FileNotFoundError(f"Boot image not found: {boot_img}")
-        flash_cmd(serial, ["flash", "boot_a", str(boot_img)])
+        flash_cmd(serial, ["flash", f"boot_{target_slot}", str(boot_img)])
 
     print("\n=== Step 1/2: Flashing macos store data (zeroed header + bitmap + non-zero pages) ===", flush=True)
     flash_cmd(serial, ["flash", "macos", str(store_simg)])
@@ -200,12 +221,13 @@ def do_flash(serial: str | None, store_simg: Path, header_simg: Path,
     print("\n=== Step 2/2: Committing SHNGDATA + SHNGEXT1 header to block 0 ===", flush=True)
     flash_cmd(serial, ["flash", "macos", str(header_simg)])
 
-    if reboot_slot_a:
-        print("\n=== Switching active slot to 'a' and rebooting ===", flush=True)
-        flash_cmd(serial, ["set_active", "a"])
+    if reboot_macos:
+        print(f"\n=== Switching active slot to '{target_slot}' and rebooting ===", flush=True)
+        flash_cmd(serial, ["set_active", target_slot])
         flash_cmd(serial, ["reboot"])
     else:
-        print("\nFlash complete. Next: fastboot set_active a && fastboot reboot")
+        hint = target_slot if target_slot else "<macos_slot>"
+        print(f"\nFlash complete. Next: fastboot set_active {hint} && fastboot reboot")
 
 
 def main() -> None:
@@ -227,13 +249,15 @@ def main() -> None:
     parser.add_argument("--verify-only", action="store_true",
                         help="Only verify an existing macos-store-header.simg without rebuilding")
     parser.add_argument("--flash", action="store_true",
-                        help="Safely flash both sparse images via slot b fastbootd")
+                        help="Safely flash both sparse images via userspace fastbootd (is-userspace: yes)")
+    parser.add_argument("--working-slot", type=str, default=None,
+                        help="With --flash, verify current-slot matches the slot holding your working OS (a or b)")
+    parser.add_argument("--macos-slot", type=str, default=None,
+                        help="Target slot for macOS boot image / reboot (a or b); must differ from active fastbootd slot")
     parser.add_argument("--flash-boot", type=Path, default=None,
-                        help="With --flash, also flash this standalone boot-v4 image to boot_a first")
-    parser.add_argument("--reboot-slot-a", action="store_true",
-                        help="With --flash, switch active slot back to 'a' and reboot after success")
-    parser.add_argument("--allow-slot", type=str, default=None,
-                        help="Override expected fastbootd slot check (default: b)")
+                        help="With --flash and --macos-slot, flash this standalone boot-v4 image to boot_<macos_slot> first")
+    parser.add_argument("--reboot-macos", action="store_true",
+                        help="With --flash and --macos-slot, switch active slot to <macos_slot> and reboot after success")
     args = parser.parse_args()
 
     out_dir = args.out_dir.resolve()
@@ -256,7 +280,10 @@ def main() -> None:
         print(f"  seed_tag={info['seed_tag']} seed={info['seed']}")
         print(f"  crc_ok={info['crc_ok']} ext_crc_ok={info['ext_crc_ok']}")
         if args.flash:
-            do_flash(args.serial, store_simg, header_simg, args.flash_boot, args.reboot_slot_a, args.allow_slot)
+            do_flash(
+                args.serial, store_simg, header_simg, args.flash_boot,
+                args.working_slot, args.macos_slot, args.reboot_macos,
+            )
         return
 
     if not args.disk.is_file():
@@ -309,11 +336,16 @@ def main() -> None:
     print(f"  SHNGEXT1 flags={info['flags']} (SELF_CONTAINED|SYSTEM) present={info['present']} ext_crc_ok=True")
 
     if args.flash:
-        do_flash(args.serial, store_simg, header_simg, args.flash_boot, args.reboot_slot_a, args.allow_slot)
+        do_flash(
+            args.serial, store_simg, header_simg, args.flash_boot,
+            args.working_slot, args.macos_slot, args.reboot_macos,
+        )
     else:
-        print("\nNext steps (safe slot-b fastbootd flash):")
-        print("  fastboot set_active b && fastboot reboot fastboot")
-        print(f"  python3 tools/pack-macos-store.py --verify-only --flash --out-dir {out_dir} --reboot-slot-a")
+        print("\nNext steps (safe fastbootd flash via your working OS slot):")
+        print("  fastboot getvar current-slot   # confirm <working_slot> (e.g. a or b)")
+        print("  fastboot set_active <working_slot> && fastboot reboot fastboot")
+        print(f"  python3 tools/pack-macos-store.py --verify-only --flash --out-dir {out_dir} "
+              "--working-slot <working_slot> --macos-slot <macos_slot> --reboot-macos")
 
 
 if __name__ == "__main__":

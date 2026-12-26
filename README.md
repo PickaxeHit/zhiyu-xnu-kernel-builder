@@ -14,13 +14,13 @@
 - `tools/` — 本地组装、固件提取、kext/KC 构建、`TurnipMetal.bundle` 构建、系统盘封装/刷写与内核 CI 脚本
   - `tools/extract-zuxos-fw.py` — 纯 Python + `debugfs` 提取原厂 ZUXOS 9008 `image/`（`NON-HLOS.bin` + `super_7.img`）
   - `tools/assemble-local.py` — 一键本地预检与启动镜像组装
-  - `tools/build-zhiyu.py` — 编译 kext、链接 `zhiyu-kc.bin`、打包 `zhiyu-v2.img`（免刷测试）与 `zhiyu-boot-v4.img`（独立 `boot_a`）
+  - `tools/build-zhiyu.py` — 编译 kext、链接 `zhiyu-kc.bin`、打包 `zhiyu-v2.img`（免刷测试）与 `zhiyu-boot-v4.img`（独立 `boot_<macos_slot>`）
   - `tools/build-rootfs.py` — 构建 macOS 27.3 APFS 系统盘（`disk.img`）、`project.img` 与 `final.trustcache`（包含 SecureToken 修复）
-  - `tools/pack-macos-store.py` — 将裸 `disk.img` 封装为两阶段 `SHNGDATA` + `SHNGEXT1` 稀疏镜像（`macos-store.simg`、`macos-store-header.simg`），校验头部/CRC/seed，并经由槽位 `b` 的 `fastbootd` 安全刷写
+  - `tools/pack-macos-store.py` — 将裸 `disk.img` 封装为两阶段 `SHNGDATA` + `SHNGEXT1` 稀疏镜像（`macos-store.simg`、`macos-store-header.simg`），校验头部/CRC/seed，并经由正常系统槽位的用户态 `fastbootd` 安全刷写
   - `tools/build-turnip-metal.py` — 构建优化版 `TurnipMetal.bundle`
   - `tools/build-kernel-ci.py` — 开源 XNU 内核构建器（供 CI 使用）
 - `boot/`、`image/`、`kernel/config/`、`pins/`、`third_party/sm8750/` — 自包含内联的开源 SM8750 依赖（见 [docs/PROVENANCE.md](docs/PROVENANCE.md)）
-- `patches/platform/` — 平台内核补丁（`armcpu-spi-counts.patch`、`armdt-options.patch`）
+- `patches/platform/` — 平台内核补丁（`armcpu-spi-counts.patch`、`armdt-options.patch`)
 - `docs/` — [PORTING-LOG.md](docs/PORTING-LOG.md)、[LOCAL-BUILD-ARCHITECTURE.md](docs/LOCAL-BUILD-ARCHITECTURE.md)、[kernel-ci.md](docs/kernel-ci.md)、[PROVENANCE.md](docs/PROVENANCE.md)
 
 ## 环境与系统要求
@@ -40,13 +40,15 @@
   - 原厂 ZUXOS 9008 `image/` 目录（含 `NON-HLOS.bin`、`super_7.img` 等）。
   - 从 GitHub Releases 下载的 `zhiyu-macos-<tag>.tar.zst`。
 
-## 分区要求
+## 分区与 A/B 槽位要求
+
+刷写前，请先进入 bootloader `fastboot` 运行 `fastboot getvar current-slot`，确认你**当前正常运行的系统（Android / 现有系统）在哪个槽位**，下文记作 `<working_slot>`，另一槽位记作 `<macos_slot>`（例如：若 `<working_slot>` 为 `b`，则 `<macos_slot>` 为 `a`；若 `<working_slot>` 为 `a`，则 `<macos_slot>` 为 `b`）。
 
 | 分区 | 作用 | 大小要求 | 说明 |
 | --- | --- | --- | --- |
 | `macos` | 自包含 `SHNGDATA` + `SHNGEXT1` 系统盘覆盖存储 | **≥ 64.002 GiB**（至少 `16,777,729` 个 4 KiB 块） | 计算公式：`1` 个头部块 + `ceil(pages / 32768)` 个位图块 + `pages` 个数据块。以 64 GiB 磁盘（`16,777,216` 页）为例：`1 + 512 + 16,777,216 = 16,777,729` 块。已验证在 **~100.01 GiB**（`0x19007FB000` / `26,216,443` 块）上正常工作。 |
-| `boot_a` | 独立 macOS 启动镜像（`zhiyu-boot-v4.img`） | 96 MiB（AVB 签名 boot-v4） | macOS 默认启动槽位（`fastboot set_active a`）。 |
-| 槽位 `b`（`boot_b` / `recovery` / `fastbootd`） | **保持完整**，用于进入用户态 `fastbootd` 刷写 | 原厂 / 不改动 | **请务必通过槽位 `b` 的 `fastbootd`（`is-userspace: yes`）刷写大体积 `macos` 稀疏镜像**，因为联想原厂 ABL 在写入大文件时会失败或崩溃。 |
+| `boot_<macos_slot>` | 独立 macOS 启动镜像（`zhiyu-boot-v4.img`） | 96 MiB（AVB 签名 boot-v4） | macOS 启动槽位（切勿覆盖 `<working_slot>` 的 boot 分区）。 |
+| `<working_slot>`（正常系统槽位） | **保持完整**，用于进入用户态 `fastbootd` 刷写 | 原厂 / 现有正常系统 | **请务必通过 `<working_slot>` 的 `fastbootd`（`is-userspace: yes`）刷写大体积 `macos` 稀疏镜像**，因为联想原厂 ABL 在写入大文件时会失败或崩溃。 |
 
 > **重要提示：** **不要**将裸 `out/rootfs/disk.img`（或直接用 `img2simg disk.img` 转出的稀疏镜像）刷入 `macos` 分区。在 `data-persist=2` 模式下，`NativeRamBlock` 要求块 0 包含合法的 `SHNGDATA` v1 头部和 `SHNGEXT1` 扩展（`flags=5`：`SELF_CONTAINED | SYSTEM`）。直接刷入裸镜像会导致块 0 全零，触发 `header 1` / 易失内存盘回退，系统无法挂载根文件系统，图形界面也不会启动。
 
@@ -72,7 +74,7 @@ python3 tools/assemble-local.py --skip-fw --skip-disk
 
 产物位于：
 - `out/zhiyu-v2.img` — 免刷测试镜像（`fastboot boot`）
-- `out/zhiyu-boot-v4.img` — 独立 AVB 签名 `boot_a` 启动镜像
+- `out/zhiyu-boot-v4.img` — 独立 AVB 签名 `boot_<macos_slot>` 启动镜像
 - `out/rootfs/disk.img` — 64 GiB 裸 GPT/APFS 系统盘
 
 ### 2. 将 `disk.img` 封装为 `SHNGDATA` + `SHNGEXT1` 稀疏镜像
@@ -91,28 +93,34 @@ python3 tools/pack-macos-store.py --partition-bytes 0x19007FB000
 - `out/rootfs/macos-store.simg`（约 21 GiB）— 全零块 0、存在位图，以及所有非零 4 KiB 数据页。
 - `out/rootfs/macos-store-header.simg`（约 4 KiB）— 包含 `SHNGDATA` v1 + `SHNGEXT1`（`flags=5`）、空 seed 哈希、`present` 计数的块 0，其余区域标记为 `DONT_CARE`。
 
-### 3. 通过槽位 `b` 的 `fastbootd` 刷写
+### 3. 通过 `<working_slot>` 的 `fastbootd` 刷写
 
 ```bash
-# 1. 切换至槽位 b 并重启进入用户态 fastbootd
-fastboot set_active b
+# 1. 先确认正常系统所在槽位（将输出记为 <working_slot>，另一槽位记为 <macos_slot>）
+fastboot getvar current-slot
+
+# 2. 若当前不在 <working_slot>，先切换过去再重启进入用户态 fastbootd
+fastboot set_active <working_slot>
 fastboot reboot fastboot
 
-# 2. 确认处于 fastbootd 模式与槽位 b
+# 3. 确认处于 fastbootd 模式且仍在 <working_slot>
 fastboot getvar is-userspace    # 必须输出: yes
-fastboot getvar current-slot    # 必须输出: b
+fastboot getvar current-slot    # 必须输出: <working_slot>
 
-# 3. 依次刷写 boot_a、macos 数据镜像与头部镜像（仅在数据刷写返回 0 后提交头部），完成后切回槽位 a 并重启
+# 4. 依次刷写 boot_<macos_slot>、macos 数据镜像与头部镜像（仅在数据刷写返回 0 后提交头部），
+#    完成后切回 <macos_slot> 并重启（脚本会拒绝覆盖当前活动的 <working_slot>）
 python3 tools/pack-macos-store.py --verify-only --flash \
+  --working-slot <working_slot> \
+  --macos-slot <macos_slot> \
   --flash-boot out/zhiyu-boot-v4.img \
-  --reboot-slot-a
+  --reboot-macos
 ```
 
 `macos-store.simg`（约 85 个稀疏分块）通过 USB 刷写通常需要约 10–11 分钟；`macos-store-header.simg` 在 1 秒内完成。
 
 ### 4. `/dev/ttyACM0` 串口调试
 
-切回槽位 `a` 重启后，平板约在 10–20 秒内重新枚举为 USB 设备 `1209:0001`（`Lenovo-Zhiyu`，`zhiyu macOS debug`），并暴露：
+切回 `<macos_slot>` 重启后，平板约在 10–20 秒内重新枚举为 USB 设备 `1209:0001`（`Lenovo-Zhiyu`，`zhiyu macOS debug`），并暴露：
 - `/dev/ttyACM0` — XNU 内核调试控制台（保留自 `zhiyu-shim` 起的启动日志）。
 - `/dev/ttyACM1` — 用户态管道（使用 `sm8750-usb-shell=1` 启动参数时启用）。
 - `/dev/ttyACM2` — 辅助 CDC ACM 接口。

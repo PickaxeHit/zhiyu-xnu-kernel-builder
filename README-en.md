@@ -14,9 +14,9 @@ Self-contained native **macOS 27.3 (`26C62` / `mac17j`)** port, scripts, drivers
 - `tools/` — Local assembly, firmware extraction, kext/KC building, `TurnipMetal.bundle` builder, store packer/flasher, and kernel CI scripts
   - `tools/extract-zuxos-fw.py` — Pure-Python + `debugfs` extractor for stock ZUXOS 9008 `image/` (`NON-HLOS.bin` + `super_7.img`)
   - `tools/assemble-local.py` — One-command local preflight & boot image assembler
-  - `tools/build-zhiyu.py` — Compiles kexts, links `zhiyu-kc.bin`, packs `zhiyu-v2.img` (zero-flash) & `zhiyu-boot-v4.img` (standalone `boot_a`)
+  - `tools/build-zhiyu.py` — Compiles kexts, links `zhiyu-kc.bin`, packs `zhiyu-v2.img` (zero-flash) & `zhiyu-boot-v4.img` (standalone `boot_<macos_slot>`)
   - `tools/build-rootfs.py` — Builds macOS 27.3 APFS system disk (`disk.img`), `project.img`, and `final.trustcache` (includes SecureToken fix)
-  - `tools/pack-macos-store.py` — Wraps raw `disk.img` into two-step `SHNGDATA` + `SHNGEXT1` sparse images (`macos-store.simg`, `macos-store-header.simg`), verifies headers/CRCs/seed, and safely flashes via slot `b` `fastbootd`
+  - `tools/pack-macos-store.py` — Wraps raw `disk.img` into two-step `SHNGDATA` + `SHNGEXT1` sparse images (`macos-store.simg`, `macos-store-header.simg`), verifies headers/CRCs/seed, and safely flashes via userspace `fastbootd` on your working OS slot
   - `tools/build-turnip-metal.py` — Builds optimized `TurnipMetal.bundle`
   - `tools/build-kernel-ci.py` — Open-source XNU kernel builder (used by CI)
 - `boot/`, `image/`, `kernel/config/`, `pins/`, `third_party/sm8750/` — Self-contained inlined open-source SM8750 dependencies (see [docs/PROVENANCE.md](docs/PROVENANCE.md))
@@ -40,13 +40,15 @@ Self-contained native **macOS 27.3 (`26C62` / `mac17j`)** port, scripts, drivers
   - Stock ZUXOS 9008 `image/` directory (`NON-HLOS.bin`, `super_7.img`, etc.).
   - Release bundle `zhiyu-macos-<tag>.tar.zst` from GitHub Releases.
 
-## Partition Requirements
+## Partition & A/B Slot Requirements
+
+Before flashing, boot into bootloader `fastboot` and run `fastboot getvar current-slot` to confirm which slot holds your **working OS** (Android / existing system). Below, call that slot `<working_slot>` and the other slot `<macos_slot>` (for example, if `<working_slot>` is `b`, `<macos_slot>` is `a`; if `<working_slot>` is `a`, `<macos_slot>` is `b`).
 
 | Partition | Role | Size Requirement | Notes |
 | --- | --- | --- | --- |
 | `macos` | Self-contained `SHNGDATA` + `SHNGEXT1` system-disk overlay store | **≥ 64.002 GiB** (`16,777,729` × 4 KiB blocks minimum) | Formula: `1` header block + `ceil(pages / 32768)` bitmap blocks + `pages` data blocks. For a 64 GiB disk (`16,777,216` pages): `1 + 512 + 16,777,216 = 16,777,729` blocks. Verified working on **~100.01 GiB** (`0x19007FB000` / `26,216,443` blocks). |
-| `boot_a` | Standalone macOS boot image (`zhiyu-boot-v4.img`) | 96 MiB (AVB-signed boot-v4) | Active boot slot for macOS (`fastboot set_active a`). |
-| Slot `b` (`boot_b` / `recovery` / `fastbootd`) | **Keep intact** for userspace `fastbootd` flashing | Stock / untouched | **Always flash large `macos` sparse images through slot `b` `fastbootd`** (`is-userspace: yes`), because Lenovo's bootloader ABL fails/aborts on large sparse writes. |
+| `boot_<macos_slot>` | Standalone macOS boot image (`zhiyu-boot-v4.img`) | 96 MiB (AVB-signed boot-v4) | Target boot slot for macOS (never overwrite `<working_slot>`'s boot partition). |
+| `<working_slot>` (working OS slot) | **Keep intact** for userspace `fastbootd` flashing | Stock / existing working OS | **Always flash large `macos` sparse images through `fastbootd` on `<working_slot>`** (`is-userspace: yes`), because Lenovo's bootloader ABL fails/aborts on large sparse writes. |
 
 > **Important:** Do **not** flash raw `out/rootfs/disk.img` (or a plain `img2simg disk.img`) directly to `macos`. Under `data-persist=2`, `NativeRamBlock` requires a `SHNGDATA` v1 header plus a `SHNGEXT1` extension (`flags=5`: `SELF_CONTAINED | SYSTEM`) at block 0. Flashing a raw image leaves block 0 zeroed, causing `header 1` / volatile RAM-disk fallback where no root filesystem mounts and the GUI never starts.
 
@@ -72,7 +74,7 @@ python3 tools/assemble-local.py --skip-fw --skip-disk
 
 This outputs:
 - `out/zhiyu-v2.img` — zero-flash test image (`fastboot boot`)
-- `out/zhiyu-boot-v4.img` — standalone AVB-signed `boot_a` image
+- `out/zhiyu-boot-v4.img` — standalone AVB-signed `boot_<macos_slot>` image
 - `out/rootfs/disk.img` — raw 64 GiB GPT/APFS system disk
 
 ### 2. Wrap `disk.img` into `SHNGDATA` + `SHNGEXT1` Sparse Store Images
@@ -91,28 +93,34 @@ This produces and verifies:
 - `out/rootfs/macos-store.simg` (~21 GiB) — zeroed block 0, presence bitmap, and all non-zero 4 KiB pages.
 - `out/rootfs/macos-store-header.simg` (~4 KiB) — block 0 with `SHNGDATA` v1 + `SHNGEXT1` (`flags=5`), seed hash, `present` count, and valid CRCs (`DONT_CARE` for the rest of the partition).
 
-### 3. Flash via Slot `b` `fastbootd`
+### 3. Flash via `<working_slot>` `fastbootd`
 
 ```bash
-# 1. Switch to slot b and enter userspace fastbootd
-fastboot set_active b
+# 1. Confirm which slot holds your working OS (<working_slot>; the other is <macos_slot>)
+fastboot getvar current-slot
+
+# 2. Ensure <working_slot> is active, then enter userspace fastbootd
+fastboot set_active <working_slot>
 fastboot reboot fastboot
 
-# 2. Verify fastbootd mode and slot
+# 3. Verify fastbootd mode and slot
 fastboot getvar is-userspace    # must print: yes
-fastboot getvar current-slot    # must print: b
+fastboot getvar current-slot    # must print: <working_slot>
 
-# 3. Flash boot_a, store data, header commit (only on rc=0), then switch back to slot a and reboot
+# 4. Flash boot_<macos_slot>, store data, header commit (only on rc=0), then switch to <macos_slot> and reboot
+#    (refuses to overwrite your active <working_slot>)
 python3 tools/pack-macos-store.py --verify-only --flash \
+  --working-slot <working_slot> \
+  --macos-slot <macos_slot> \
   --flash-boot out/zhiyu-boot-v4.img \
-  --reboot-slot-a
+  --reboot-macos
 ```
 
 Expect `macos-store.simg` (~85 sparse chunks) to take roughly 10–11 minutes over USB; `macos-store-header.simg` finishes in < 1 second.
 
 ### 4. Serial Console Debugging (`/dev/ttyACM0`)
 
-After rebooting into slot `a`, the tablet re-enumerates over USB within ~10–20 seconds as `1209:0001` (`Lenovo-Zhiyu`, `zhiyu macOS debug`), exposing:
+After rebooting into `<macos_slot>`, the tablet re-enumerates over USB within ~10–20 seconds as `1209:0001` (`Lenovo-Zhiyu`, `zhiyu macOS debug`), exposing:
 - `/dev/ttyACM0` — XNU kernel console (retains the boot log from `zhiyu-shim` onward).
 - `/dev/ttyACM1` — user pipe (active when booted with `sm8750-usb-shell=1`).
 - `/dev/ttyACM2` — auxiliary CDC ACM interface.
